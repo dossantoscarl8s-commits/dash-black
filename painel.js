@@ -471,8 +471,8 @@ function card(u){
       <span class="par"><span class="chip" title="${ok ? rotuloStatus(o) : o && !o.orcamento ? 'Sem orçamento' : ''}">${esc(u.unidade)}</span><span class="rank ${u.campea ? 'campea' : ''}">${u.campea ? '★ ' : ''}#${u.posicao}</span><button class="expandir" aria-expanded="${aberta}" aria-label="Detalhes de ${esc(u.unidade)}" title="Detalhes"></button></span>
       <span class="par"><span title="${esc(u.erro || '')}"><b class="n">${inteiro(u.leads)}</b> <small>${u.leads === 1 ? 'lead' : 'leads'}</small>${u.novo ? `<em class="plus">+${u.novo}</em>` : ''}</span><span><small>CPL</small> <strong>${brl(u.cpl)}</strong></span></span>
       <span class="par" title="Todas as campanhas da conta"><small>Gasto ${quando()}</small> <strong>${brl(u.gastoTotal)}</strong></span>
-      <span class="par uso">${ok ? `${barra(o)}<small>${pct(u.usado, 0)}</small>` : `<small>${o?.erro ? 'Orçamento com erro' : o ? 'Sem orçamento' : erroOrcamentos ? 'Orçamento indisponível' : 'Carregando…'}</small>`}</span>
-      ${ok ? `<span class="par"><span><small>Saldo</small> <strong class="${u.saldo < 0 ? 'neg' : ''}">${brlCheio(u.saldo)}</strong></span><span class="largo"><small>Teto/dia</small> <strong>${brlCheio(u.tetoDia)}</strong></span></span>` : ''}
+      ${ok ? `<span class="par"><span><small>Saldo</small> <strong class="${u.saldo < 0 ? 'neg' : ''}">${brlCheio(u.saldo)}</strong></span><span class="largo"><small>Teto/dia</small> <strong>${brlCheio(u.tetoDia)}</strong></span></span>`
+        : `<small>${o?.erro ? 'Orçamento com erro' : o ? 'Sem orçamento' : erroOrcamentos ? 'Orçamento indisponível' : 'Carregando…'}</small>`}
     </div>
     <div class="detalhes" ${aberta ? '' : 'hidden'}>${detalhes(u)}</div></article>`;
 }
@@ -590,6 +590,7 @@ $('edForm').onsubmit = async e => {
     avisar(`Orçamento salvo em ${plural(mudancas.length, 'unidade', 'unidades')}.`, 'ok');
     await buscarOrcamentos({t:Date.now()});   // sem dividir a consulta com ninguém: tem que vir o valor novo
     renderPainel();
+    renderLeadsControle();
   } catch (erro) {
     $('edErro').textContent = erro.message;
   } finally {
@@ -608,8 +609,13 @@ const errosControle = new Set();
 
 const medidor = v => v == null ? '' : `<div class="medidor"><i style="width:${Math.min(v*100,100).toFixed(1)}%"></i><b style="left:${(fracaoDia*100).toFixed(1)}%" title="Parte do dia que já passou"></b></div>`;
 
+function usoDoPeriodo(o){
+  if (!calculado(o)) return `<span class="fraco">${o?.erro ? 'Erro ao calcular' : o ? 'Sem orçamento' : '–'}</span>`;
+  return `<div class="uso ${corStatus(o)}" title="${rotuloStatus(o)}">${barra(o)}<small>${pct(o.usado, 0)} gasto · ${pct(o.decorrido, 0)} do período (${faixa(o.orcamento.inicio, o.orcamento.fim)})</small></div>`;
+}
 const tabUnidades = tabelaOrdenavel('uniCab', 'uniLinhas', [
   {k:'unidade', t:'Unidade', txt:true},
+  {k:'usado', t:'Orçamento do período', txt:true, dica:'Barra: quanto do orçamento já foi gasto. Marca branca: quanto do período já passou. Cor: previsão para o fim do período.'},
   {k:'orcamento', t:'Orçamento diário', dica:'Campanhas ativas da unidade com conjuntos no período de veiculação hoje'},
   {k:'consumido', t:'Consumido', dica:'Gasto do dia nessas mesmas campanhas'},
   {k:'pct', t:'% consumido', dica:'A marca branca mostra quanto do dia já passou'},
@@ -618,7 +624,7 @@ const tabUnidades = tabelaOrdenavel('uniCab', 'uniLinhas', [
   {k:'alcance7d', t:'Alcance 7 dias', dica:'Últimos 7 dias, contando o dia de referência'},
   {k:'leads7d', t:'Leads 7 dias', dica:'Últimos 7 dias, contando o dia de referência'},
 ], {k:'pct', dir:-1}, 'Nenhuma unidade encontrada.', u => `
-  <td class="esq">${esc(u.unidade)}</td><td>${brl(u.orcamento)}</td><td>${brl(u.consumido)}</td>
+  <td class="esq">${esc(u.unidade)}</td><td class="esq">${usoDoPeriodo(u.o)}</td><td>${brl(u.orcamento)}</td><td>${brl(u.consumido)}</td>
   <td class="forte">${pct(u.pct)}${medidor(u.pct)}</td>
   <td>${inteiro(u.alcanceHoje)}</td><td class="forte">${inteiro(u.leads)}</td>
   <td>${inteiro(u.alcance7d)}</td><td class="forte">${inteiro(u.leads7d)}</td>`);
@@ -633,7 +639,7 @@ function renderLeadsControle(){
   const porUnidade = ({d}) => new Map((d?.unidades || []).map(u => [u.unidade, u.leads]));
   const periodoU = porUnidade(resultado(de, ate)), semana = porUnidade(resultado(somarDias(ate, -6), ate));
   tabUnidades.titulo('leads', `Leads ${quando()}`);
-  tabUnidades.mostrar(dadosControle.unidades.map(u => ({...u, pct:razao(u.consumido, u.orcamento), leads:periodoU.get(u.unidade), leads7d:semana.get(u.unidade)})));
+  tabUnidades.mostrar(dadosControle.unidades.map(u => ({...u, o:orcamentoDe(u.unidade), usado:orcamentoDe(u.unidade)?.usado, pct:razao(u.consumido, u.orcamento), leads:periodoU.get(u.unidade), leads7d:semana.get(u.unidade)})));
 }
 
 function renderControle(d, dia){

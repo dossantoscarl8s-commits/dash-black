@@ -89,14 +89,14 @@ input,select{background:var(--bg);color:var(--txt);border:1px solid var(--line2)
 @media (hover:hover){.card:hover{border-color:var(--line2)}}
 .card small{font-size:12px;color:var(--mut)}
 .rank{font-size:11px;font-weight:600;color:var(--mut)} .rank.campea{color:#facc15}
-.resumo{display:grid;align-content:start;gap:3px;min-height:116px;padding:6px 11px 7px}
+.resumo{display:grid;align-content:start;gap:3px;min-height:99px;padding:6px 11px 7px}
 .resumo .chip{color:var(--txt);font-size:13px;font-weight:700;margin-right:auto} .resumo .chip::before{background:var(--st)}
 .resumo .n{font-size:17px;font-weight:800;line-height:1.1}
 .expandir{align-self:center;width:26px;height:24px;min-height:0;padding:0;margin:-3px -6px -3px -3px;border-radius:7px}
 .expandir::before{content:"";width:6px;height:6px;margin-top:-3px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
 .expandir[aria-expanded=true]::before{margin-top:3px;transform:rotate(-135deg)}
 .par{display:flex;justify-content:space-between;align-items:baseline;gap:8px;white-space:nowrap}
-.uso{align-items:center;height:14px} .uso .barra{flex:1}
+.uso{min-width:230px;padding-top:4px} .uso small{display:block;margin-top:5px;font-size:12px;color:var(--mut)}
 .detalhes{display:grid;gap:10px;padding:9px 11px 11px;border-top:1px solid var(--line)}
 .detalhes[hidden]{display:none}
 .detalhes .linhas{font-size:12px} .detalhes .linhas>div{gap:6px}
@@ -190,7 +190,8 @@ dialog td{white-space:normal;overflow-wrap:anywhere}
   .kpis{grid-template-columns:1fr 1fr;gap:8px}
   .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px} .largo{display:none}
   .card,.resumo .chip{font-size:12px} .card small{font-size:11px} .resumo{padding:9px} .resumo .par{gap:4px}
-  .resumo{position:relative;grid-template-columns:minmax(0,1fr);min-height:130px} .expandir{position:absolute;right:4px;bottom:4px;width:44px;height:30px;margin:0}
+  .uso{min-width:165px} .uso small{white-space:normal}
+  .resumo{position:relative;grid-template-columns:minmax(0,1fr);min-height:108px} .expandir{position:absolute;right:4px;bottom:4px;width:44px;height:30px;margin:0}
   #ordem{flex:1}
   .barra-uni-r button{flex:1;padding:6px;font-size:13px}
   .barra-uni-r{width:100%;justify-content:space-between}

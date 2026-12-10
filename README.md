@@ -5,7 +5,7 @@ Página estática com rotas serverless no Vercel, sem framework nem dependência
 ## Telas
 - **Painel**: um card compacto por unidade, com filtro por status e escolha da ordem (padrão: ranking de leads, com a posição no card). O botão da seta abre os detalhes, um card por vez. Atualiza a cada 30 s, só com a aba visível.
 - **Chegadas**: lista simples dos leads percebidos neste navegador (hora, unidade e anúncio).
-- **Controle Orçamento**: orçamento diário, alcance e leads por unidade. Orçamento e alcance são do último dia do período escolhido.
+- **Controle Orçamento**: barra do orçamento do período (gasto × tempo decorrido), orçamento diário, alcance e leads por unidade. Orçamento diário e alcance são do último dia do período escolhido.
 - **Logs**: atualizações e erros deste navegador.
 
 Atalhos de período na URL: `?periodo=ontem|7dias|mes` ou `?de=AAAA-MM-DD&ate=AAAA-MM-DD`. `?demo` mostra números fictícios.
