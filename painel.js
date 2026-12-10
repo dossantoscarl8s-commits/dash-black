@@ -334,7 +334,10 @@ $('chegUnidade').onchange = e => { filtroUnidade = e.target.value; mostrando = P
 
 $('chegLista').onclick = e => { if (e.target.closest('#chegMais')) { mostrando += POR_VEZ; renderChegadas(); } };
 
-addEventListener('keydown', e => { if (e.key === 'Escape' && !$('calendario').hidden) fecharCalendario(); });
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+  if (!$('calendario').hidden) fecharCalendario(); else if (aberto) expandir(null);
+});
 addEventListener('storage', e => {
   if (e.key === CHAVE_EVENTOS && !DEMO) { eventos = lerGuardado(CHAVE_EVENTOS, eventos); renderChegadas(); }
 });
@@ -403,7 +406,7 @@ function renderKpis(d){
   ].join('');
 }
 
-// ---- unidades: um card por unidade, que abre os detalhes ao clicar ----
+// ---- unidades: um card por unidade; o botão da seta abre os detalhes, um card por vez ----
 let filtroStatus = 'todas';
 const GRUPOS = [['todas','Todas'], ['vermelho',STATUS.vermelho], ['laranja',STATUS.laranja], ['verde',STATUS.verde], ['azul',STATUS.azul], ['sem','Sem orçamento']];
 
@@ -423,8 +426,8 @@ function linhasUnidades(d){
   }).sort((a, b) => (b.projPct ?? -1) - (a.projPct ?? -1) || (b.leads ?? -1) - (a.leads ?? -1));
 }
 
-const CHAVE_ABERTOS = 'dash-abertos';
-const abertos = new Set(lerGuardado(CHAVE_ABERTOS, []));
+const CHAVE_ABERTO = 'dash-aberto';
+let aberto = lerGuardado(CHAVE_ABERTO, null);   // unidade com os detalhes abertos
 
 // O que aparece ao abrir a unidade.
 function detalhes(u){
@@ -462,14 +465,15 @@ function ordenar(linhas){
 }
 
 function card(u){
-  const o = u.o, ok = calculado(o), aberta = abertos.has(u.unidade);
+  const o = u.o, ok = calculado(o), aberta = aberto === u.unidade;
   return `<article class="card ${ok ? corStatus(o) : 'st-neutro'} ${u.novo ? 'flash' : ''}" data-uni="${esc(u.unidade)}">
-    <button class="abrir" aria-expanded="${aberta}" title="${ok ? rotuloStatus(o) : o && !o.orcamento ? 'Sem orçamento' : ''}">
-      <span class="par"><span class="chip">${esc(u.unidade)}</span><span class="rank ${u.campea ? 'campea' : ''}">${u.campea ? '★ ' : ''}#${u.posicao}</span></span>
+    <div class="resumo">
+      <span class="par"><span class="chip" title="${ok ? rotuloStatus(o) : o && !o.orcamento ? 'Sem orçamento' : ''}">${esc(u.unidade)}</span><span class="rank ${u.campea ? 'campea' : ''}">${u.campea ? '★ ' : ''}#${u.posicao}</span><button class="expandir" aria-expanded="${aberta}" aria-label="Detalhes de ${esc(u.unidade)}" title="Detalhes"></button></span>
       <span class="par"><span title="${esc(u.erro || '')}"><b class="n">${inteiro(u.leads)}</b> <small>${u.leads === 1 ? 'lead' : 'leads'}</small>${u.novo ? `<em class="plus">+${u.novo}</em>` : ''}</span><span><small>CPL</small> <strong>${brl(u.cpl)}</strong></span></span>
+      <span class="par" title="Todas as campanhas da conta"><small>Gasto ${quando()}</small> <strong>${brl(u.gastoTotal)}</strong></span>
       <span class="par uso">${ok ? `${barra(o)}<small>${pct(u.usado, 0)}</small>` : `<small>${o?.erro ? 'Orçamento com erro' : o ? 'Sem orçamento' : erroOrcamentos ? 'Orçamento indisponível' : 'Carregando…'}</small>`}</span>
       ${ok ? `<span class="par"><span><small>Saldo</small> <strong class="${u.saldo < 0 ? 'neg' : ''}">${brlCheio(u.saldo)}</strong></span><span class="largo"><small>Teto/dia</small> <strong>${brlCheio(u.tetoDia)}</strong></span></span>` : ''}
-    </button>
+    </div>
     <div class="detalhes" ${aberta ? '' : 'hidden'}>${detalhes(u)}</div></article>`;
 }
 
@@ -477,7 +481,7 @@ function renderUnidades(d, destacar){
   $('uniAviso').textContent = erroOrcamentos ? `Não foi possível calcular os orçamentos agora: ${erroOrcamentos}` : orcamentos?.aviso || '';
   if (!d) {
     $('status-filtros').innerHTML = esqueleto('320px', 32);
-    $('grid').innerHTML = Array(17).fill(`<div class="card" aria-hidden="true"><span class="abrir">${esqueleto('60%', 16)}${esqueleto('100%', 8)}${esqueleto('80%', 14)}</span></div>`).join('');
+    $('grid').innerHTML = Array(17).fill(`<div class="card" aria-hidden="true"><span class="resumo">${esqueleto('60%', 16)}${esqueleto('100%', 8)}${esqueleto('80%', 14)}</span></div>`).join('');
     return;
   }
   const linhas = linhasUnidades(d);
@@ -490,23 +494,26 @@ function renderUnidades(d, destacar){
     .map((u, i) => ({...u, posicao:i + 1, campea:i === 0 && $('ordem').value === 'leads'}))   // a posição vale entre todas, mesmo com filtro
     .filter(u => filtroStatus === 'todas' || grupoDe(u.o) === filtroStatus)
     .map(u => card({...u, leads7d:semana.get(u.unidade), novo:destacar ? novos[u.unidade] : 0})).join('') || '<div class="vazio">Nenhuma unidade com este status.</div>';
-  if (focada) cardDe(focada)?.querySelector('.abrir').focus({preventScroll:true});
+  if (focada) cardDe(focada)?.querySelector('.expandir').focus({preventScroll:true});
   if (destacar) setTimeout(() => document.querySelectorAll('.card.flash').forEach(c => c.classList.remove('flash')), 2500);
 }
 const cardDe = unidade => [...$('grid').querySelectorAll('[data-uni]')].find(c => c.dataset.uni === unidade);
-function abrirCard(c, abrir){
-  c.querySelector('.abrir').setAttribute('aria-expanded', abrir);
+function mostrarDetalhes(unidade, abrir){
+  const c = unidade && cardDe(unidade);
+  if (!c) return;
+  c.querySelector('.expandir').setAttribute('aria-expanded', abrir);
   c.querySelector('.detalhes').hidden = !abrir;
-  if (abrir) abertos.add(c.dataset.uni); else abertos.delete(c.dataset.uni);
-  guardar(CHAVE_ABERTOS, [...abertos]);
+}
+function expandir(unidade){
+  mostrarDetalhes(aberto, false);
+  aberto = unidade;
+  mostrarDetalhes(aberto, true);
+  guardar(CHAVE_ABERTO, aberto);
 }
 $('grid').onclick = e => {
-  const c = e.target.closest('.abrir')?.closest('[data-uni]');
-  if (c) abrirCard(c, !abertos.has(c.dataset.uni));
+  const unidade = e.target.closest('.expandir')?.closest('[data-uni]').dataset.uni;
+  if (unidade) expandir(unidade === aberto ? null : unidade);
 };
-for (const [id, abrir] of [['abrirTodos', true], ['fecharTodos', false]]) {
-  $(id).onclick = () => $('grid').querySelectorAll('[data-uni]').forEach(c => abrirCard(c, abrir));
-}
 $('status-filtros').onclick = e => { const b = e.target.closest('button'); if (b) { filtroStatus = b.dataset.s; renderPainel(); } };
 
 function renderPainel(destacar = false){
