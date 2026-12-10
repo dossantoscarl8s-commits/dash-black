@@ -3,7 +3,7 @@
 Página estática com rotas serverless no Vercel, sem framework nem dependências.
 
 ## Telas
-- **Painel**: todas as unidades em cards compactos ou em tabela ordenável, das mais críticas para as mais folgadas, com filtro por status. Os detalhes abrem ao parar o mouse ou tocar no card. Atualiza a cada 30 s, só com a aba visível.
+- **Painel**: uma linha por unidade, das mais críticas para as mais folgadas, com colunas ordenáveis e filtro por status. Clicar na linha abre os detalhes. Atualiza a cada 30 s, só com a aba visível.
 - **Chegadas**: lista simples dos leads percebidos neste navegador (hora, unidade e anúncio).
 - **Controle Orçamento**: orçamento diário, alcance e leads por unidade. Orçamento e alcance são do último dia do período escolhido.
 - **Logs**: atualizações e erros deste navegador.

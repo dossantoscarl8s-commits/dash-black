@@ -138,7 +138,7 @@ function carregarHistorico(meses){
       .then(novo => {
         if (dia !== hojeBR()) { historico.delete(mes); return; }   // virou o dia no meio da busca
         historico.set(mes, novo);
-        if (!vendoHoje()) renderPainel();
+        renderPainel();
         renderLeadsControle();
       });
     historico.set(mes, {...atual, busca});
@@ -230,7 +230,7 @@ function abrirAba(nome){
   });
 }
 $('tabs').onclick = e => { const b = e.target.closest('button'); if (b) location.hash = b.dataset.aba; };
-addEventListener('hashchange', () => { esconderDica(); abrirAba(location.hash.slice(1)); carregarControle(); });
+addEventListener('hashchange', () => { abrirAba(location.hash.slice(1)); carregarControle(); });
 
 // ---- logs ----
 let filtroLog = 'todos';
@@ -334,26 +334,15 @@ $('chegUnidade').onchange = e => { filtroUnidade = e.target.value; mostrando = P
 
 $('chegLista').onclick = e => { if (e.target.closest('#chegMais')) { mostrando += POR_VEZ; renderChegadas(); } };
 
-// ---- balão de detalhes ----
-function abrirDica(alvo, html){
-  const dica = $('dica');
-  dica.innerHTML = html;
-  dica.hidden = false;
-  const r = alvo.getBoundingClientRect(), w = dica.offsetWidth, h = dica.offsetHeight;
-  dica.style.left = `${Math.max(12, Math.min(r.right - w, innerWidth - w - 12))}px`;
-  dica.style.top = `${r.bottom + h + 12 > innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6}px`;
-}
-function esconderDica(){ $('dica').hidden = true; }
-addEventListener('scroll', esconderDica, {passive:true});
-addEventListener('keydown', e => { if (e.key === 'Escape') { esconderDica(); if (!$('calendario').hidden) fecharCalendario(); } });
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('calendario').hidden) fecharCalendario(); });
 addEventListener('storage', e => {
   if (e.key === CHAVE_EVENTOS && !DEMO) { eventos = lerGuardado(CHAVE_EVENTOS, eventos); renderChegadas(); }
 });
 
 // ---- tabelas ordenadas pelo título da coluna ----
-function tabelaOrdenavel(idCab, idCorpo, colunas, inicial, vazio, celulas){
+function tabelaOrdenavel(idCab, idCorpo, colunas, inicial, vazio, celulas, linha = l => `<tr>${celulas(l)}</tr>`){
   let ordem = inicial, dados = [];
-  $(idCab).innerHTML = `<tr>${colunas.map(c => `<th class="${c.txt?'esq':''}" data-k="${c.k}"><button class="ord" title="${c.dica || 'Ordenar'}"><span class="tit">${c.t}</span><span class="seta"></span></button></th>`).join('')}</tr>`;
+  $(idCab).innerHTML = `<tr>${colunas.map(c => `<th class="${c.txt?'esq':''} ${c.extra?'extra':''}" data-k="${c.k}"><button class="ord" title="${c.dica || 'Ordenar'}"><span class="tit">${c.t}</span><span class="seta"></span></button></th>`).join('')}</tr>`;
 
   function comparar(a, b){
     const x = a[ordem.k], y = b[ordem.k];
@@ -367,7 +356,7 @@ function tabelaOrdenavel(idCab, idCorpo, colunas, inicial, vazio, celulas){
       th.querySelector('.seta').textContent = ativa ? (ordem.dir > 0 ? '▲' : '▼') : '';
     });
     $(idCorpo).innerHTML = dados.length
-      ? [...dados].sort(comparar).map(l => `<tr>${celulas(l)}</tr>`).join('')
+      ? [...dados].sort(comparar).map(linha).join('')
       : `<tr><td class="esq" colspan="${colunas.length}"><div class="empty">${vazio}</div></td></tr>`;
   }
   $(idCab).onclick = e => {
@@ -387,7 +376,6 @@ function tabelaOrdenavel(idCab, idCorpo, colunas, inicial, vazio, celulas){
 // ---- painel ----
 const STATUS = {vermelho:'Vai estourar', laranja:'Acima do ritmo', verde:'No ritmo', azul:'Vai sobrar'};
 const STATUS_FIM = {vermelho:'Estourou', laranja:'Passou do previsto', verde:'Dentro do previsto', azul:'Sobrou'};
-const STATUS_CURTO = {vermelho:'Estoura', laranja:'Acima', verde:'No ritmo', azul:'Sobra'};   // nos cards, onde falta espaço
 const rotuloStatus = o => o.situacao === 'futuro' ? 'Ainda não começou' : o.situacao === 'encerrado' ? STATUS_FIM[o.status] : STATUS[o.status];
 const corStatus = o => `st-${o.situacao === 'futuro' ? 'neutro' : o.status}`;
 const esqueleto = (largura, altura) => `<span class="esq-c" style="width:${largura};height:${altura}px"></span>`;
@@ -396,26 +384,26 @@ const barra = o => `<div class="barra"><i style="width:${Math.min(o.usado*100, 1
 function renderKpis(d){
   const kpi = (rotulo, valor, sub, classe = '', dica = '') => `<div class="kpi ${classe}" ${dica ? `title="${esc(dica)}"` : ''}><div class="l">${rotulo}</div><div class="v">${valor}</div><div class="s">${sub}</div></div>`;
   if (!d) {
-    $('kpis').innerHTML = ['Leads','Gasto total','CPL','Qualificação','Campanhas ativas'].map((r, i) => kpi(r, esqueleto('70%', 30), esqueleto('90%', 12), i ? '' : 'main')).join('');
+    $('kpis').innerHTML = ['Leads','Gasto total','CPL','Qualificação','Campanhas ativas','Saldo do orçamento'].map((r, i) => kpi(r, esqueleto('70%', 30), esqueleto('90%', 12), i ? '' : 'main')).join('');
     return;
   }
   const ok = d.unidades.filter(u => u.leads != null);
   const conversas = somar(ok, 'conversas'), m3 = somar(ok, 'm3');
   const chegaram = vendoHoje() ? Object.values(novos).reduce((a, b) => a + b, 0) : 0;
   const ativas = (leadsHoje?.unidades || []).filter(u => u.campanhasAtivas != null);
+  const com = (orcamentos?.unidades || []).filter(u => u.orcamento && !u.erro);
   const {de, ate} = datas();
   $('kpis').innerHTML = [
     kpi(`Leads ${quando()}${vendoHoje() ? '' : ` · ${faixa(de, ate)}`}`, inteiro(somar(ok, 'leads')), chegaram ? `+${chegaram} na última atualização` : `${ok.length} de ${d.unidades.length} unidades`, 'main'),
     kpi('Gasto total', brl(somar(ok, 'gastoTotal')), `${brl(somar(ok, 'gastoMensagens'))} em mensagens`, '', 'Todas as campanhas das contas, inclusive Reconhecimento.'),
     kpi('CPL', brl(razao(somar(ok, 'gastoMensagens'), somar(ok, 'leadsMensagens'))), 'só campanhas de mensagens', '', 'Gasto das campanhas [MENSAGENS] ÷ leads dessas campanhas.'),
-    kpi('Qualificação', pct(razao(m3, conversas)), `${inteiro(m3)} de ${inteiro(conversas)} conversas · ${plural(somar(ok, 'bloqueios'), 'bloqueio', 'bloqueios')}`, '', 'Conversas com 3 ou mais mensagens do cliente ÷ conversas iniciadas.'),
+    kpi('Qualificação', pct(razao(m3, conversas)), `${inteiro(m3)} de ${inteiro(conversas)} conversas`, '', `Conversas com 3 ou mais mensagens do cliente ÷ conversas iniciadas. ${plural(somar(ok, 'bloqueios'), 'bloqueio', 'bloqueios')} no período.`),
     kpi('Campanhas ativas', ativas.length ? inteiro(somar(ativas, 'campanhasAtivas')) : '–', 'agora, em todas as contas'),
+    kpi('Saldo do orçamento', com.length ? brlCheio(somar(com, 'saldo')) : '–', com.length ? `de ${brlCheio(com.reduce((s, u) => s + u.orcamento.valor, 0))} em ${plural(com.length, 'unidade', 'unidades')}` : orcamentos ? 'nenhum orçamento definido' : 'sem dados agora'),
   ].join('');
 }
 
-// ---- unidades: cards compactos ou tabela, das mais críticas para as mais folgadas ----
-const CHAVE_VISAO = 'dash-visao';
-let visao = lerGuardado(CHAVE_VISAO, 'cards') === 'tabela' ? 'tabela' : 'cards';
+// ---- unidades: uma linha por unidade, que abre os detalhes; das mais críticas para as mais folgadas ----
 let filtroStatus = 'todas';
 const GRUPOS = [['todas','Todas'], ['vermelho',STATUS.vermelho], ['laranja',STATUS.laranja], ['verde',STATUS.verde], ['azul',STATUS.azul], ['sem','Sem orçamento']];
 
@@ -435,57 +423,59 @@ function linhasUnidades(d){
   }).sort((a, b) => (b.projPct ?? -1) - (a.projPct ?? -1) || (b.leads ?? -1) - (a.leads ?? -1));
 }
 
-function blocoFinanceiro({unidade, o}){
-  const botao = texto => `<button class="definir" data-editar="${esc(unidade)}">${texto}</button>`;
-  if (!o) return erroOrcamentos ? '<p class="fraco">Orçamento indisponível agora</p>' : esqueleto('100%', 44);
-  if (!o.orcamento) return botao('Definir orçamento');
-  if (o.erro) return `<p class="erro">Orçamento: ${esc(o.erro)}</p>`;
-  return `${barra(o)}
-    <div class="par"><span><small>Saldo</small> <strong class="${o.saldo < 0 ? 'neg' : ''}">${brlCheio(o.saldo)}</strong></span>${o.situacao === 'encerrado' ? '' : `<span><small title="Teto por dia até o fim do período">Teto</small> <strong>${brlCheio(o.tetoDia)}</strong></span>`}</div>
-    ${o.situacao === 'encerrado' ? botao('Encerrado · definir novo') : `<div class="par fraco"><span>${brlCheio(o.gasto)} de ${brlCheio(o.orcamento.valor)}</span><span>${pct(o.usado, 0)}</span></div>`}`;
-}
+const CHAVE_ABERTOS = 'dash-abertos';
+const abertos = new Set(lerGuardado(CHAVE_ABERTOS, []));
 
-function card(u, destacar){
-  const novo = destacar && novos[u.unidade], status = calculado(u.o);
-  return `<article class="card ${status ? corStatus(u.o) : 'st-neutro'} ${novo ? 'flash' : ''}" data-det="${esc(u.unidade)}" tabindex="0">
-    <div class="par"><h3>${esc(u.unidade)}</h3>${status ? `<span class="chip" title="${rotuloStatus(u.o)}">${u.o.situacao === 'corrente' ? STATUS_CURTO[u.o.status] : u.o.situacao === 'futuro' ? 'A começar' : 'Encerrado'}</span>` : ''}</div>
-    ${u.leads == null ? `<p class="erro">Leads: ${esc(u.erro)}</p>` : `
-    <div class="par"><span><b class="n">${inteiro(u.leads)}</b> <small>${u.leads === 1 ? 'lead' : 'leads'}</small>${novo ? `<em class="plus">+${novo}</em>` : ''}</span><span><small>CPL</small> <strong>${brl(u.cpl)}</strong></span></div>
-    <div class="par fraco"><span>Gasto ${brl(u.gastoTotal)}</span><span>${u.ativas == null ? '–' : plural(u.ativas, 'ativa', 'ativas')}</span></div>`}
-    ${blocoFinanceiro(u)}</article>`;
+// O que aparece ao abrir a unidade.
+function detalhes(u){
+  const l = (rotulo, v) => `<div><dt>${rotulo}</dt><dd>${v}</dd></div>`, o = u.o, {de, ate} = datas();
+  const bloco = (titulo, linhas) => `<dl class="linhas"><dt class="rot">${titulo}</dt>${linhas}</dl>`;
+  const resultados = u.leads == null ? `<p class="erro">Leads: ${esc(u.erro)}</p>` : bloco(vendoHoje() ? 'Hoje' : faixa(de, ate),
+    l(`Leads ${quando()}`, inteiro(u.leads)) + l('Leads nos últimos 7 dias', inteiro(u.leads7d)) + l('CPL (só mensagens)', brlExato(u.cpl))
+    + l('Conversas com 3+ msgs', `${inteiro(u.m3)} de ${inteiro(u.conversas)}`) + l('Campanhas ativas agora', inteiro(u.ativas)));
+  const gastos = u.leads == null ? '' : bloco('Gasto da conta',
+    l('Campanhas de mensagens', brlExato(u.gastoMensagens)) + l('Outras campanhas', brlExato(u.gastoTotal - u.gastoMensagens)) + l('Total', brlExato(u.gastoTotal)));
+  const orcamento = !o ? `<p class="fraco">${erroOrcamentos ? 'Orçamento indisponível agora' : 'Carregando o orçamento…'}</p>`
+    : !o.orcamento ? '<p class="fraco">Esta unidade ainda não tem orçamento.</p>'
+    : o.erro ? `<p class="erro">Orçamento: ${esc(o.erro)}</p>`
+    : bloco(`Orçamento de ${faixa(o.orcamento.inicio, o.orcamento.fim)} · ${rotuloStatus(o)}`,
+      l('Orçamento', brlExato(o.orcamento.valor)) + l('Gasto no período', `${brlExato(o.gasto)} (${pct(o.usado, 0)})`) + l('Saldo', brlExato(o.saldo)) + l('Período já passado', pct(o.decorrido, 0))
+      + (o.situacao === 'encerrado' ? '' : l(`Teto por dia (${plural(o.diasRestantes, 'dia', 'dias')})`, brlExato(o.tetoDia)) + l('Média dos últimos 3 dias', brlExato(o.media))
+        + l(`Projeção em ${dataCurta(o.orcamento.fim)}`, `${brlExato(o.projecao)} (${pct(o.projecao/o.orcamento.valor, 0)})`)));
+  return `${orcamento}${resultados}${gastos}${o ? `<button data-editar="${esc(u.unidade)}">${icone('editar')}${o.orcamento ? 'Editar' : 'Definir'} orçamento</button>` : ''}`;
 }
 
 const tabPainel = tabelaOrdenavel('paiCab', 'paiLinhas', [
   {k:'unidade', t:'Unidade', txt:true},
-  {k:'projPct', t:'Status', dica:'Projeção no fim do período sobre o orçamento'},
+  {k:'projPct', t:'Status', dica:'Projeção no fim do período sobre o orçamento', extra:true},
+  {k:'usado', t:'% usado', dica:'A marca branca mostra quanto do período já passou', extra:true},
+  {k:'gastoPeriodo', t:'Gasto / orçamento', dica:'Gasto desde o início do período do orçamento', extra:true},
   {k:'saldo', t:'Saldo'},
-  {k:'tetoDia', t:'Teto/dia', dica:'Saldo dividido pelos dias restantes, contando hoje'},
-  {k:'usado', t:'% usado', dica:'A marca branca mostra quanto do período já passou'},
-  {k:'gastoPeriodo', t:'Gasto no período'},
-  {k:'valor', t:'Orçamento'},
-  {k:'projecao', t:'Projeção'},
+  {k:'tetoDia', t:'Teto/dia', dica:'Saldo dividido pelos dias restantes, contando hoje', extra:true},
   {k:'leads', t:'Leads'},
-  {k:'cpl', t:'CPL', dica:'Só campanhas de mensagens'},
-  {k:'gastoTotal', t:'Gasto total', dica:'Todas as campanhas da conta, no período escolhido no topo'},
-  {k:'ativas', t:'Ativas', dica:'Campanhas ativas agora'},
-], {k:'projPct', dir:-1}, 'Nenhuma unidade com este status.', u => `
-  <td class="esq"><button class="nome-uni" data-editar="${esc(u.unidade)}" title="Editar o orçamento">${esc(u.unidade)}</button></td>
-  <td class="${calculado(u.o) ? corStatus(u.o) : 'st-neutro'}">${calculado(u.o) ? `<span class="chip">${rotuloStatus(u.o)}${u.projPct == null ? '' : ` ${pct(u.projPct, 0)}`}</span>` : u.o?.erro ? `<span title="${esc(u.o.erro)}">Erro</span>` : '–'}</td>
-  <td class="forte ${u.saldo < 0 ? 'neg' : ''}">${brl(u.saldo)}</td><td>${brl(u.tetoDia)}</td>
-  <td class="${calculado(u.o) ? corStatus(u.o) : ''}">${calculado(u.o) ? `<div class="usado">${barra(u.o)}<span>${pct(u.usado, 0)}</span></div>` : '–'}</td>
-  <td>${brl(u.gastoPeriodo)}</td><td>${brl(u.valor)}</td><td>${brl(u.projecao)}</td>
-  <td class="forte" title="${esc(u.erro || '')}">${inteiro(u.leads)}</td><td>${brl(u.cpl)}</td><td>${brl(u.gastoTotal)}</td><td>${inteiro(u.ativas)}</td>`);
+  {k:'cpl', t:'CPL', dica:'Só campanhas de mensagens', extra:true},
+  {k:'gastoTotal', t:'Gasto total', dica:'Todas as campanhas da conta, no período escolhido no topo', extra:true},
+  {k:'ativas', t:'Ativas', dica:'Campanhas ativas agora', extra:true},
+], {k:'projPct', dir:-1}, 'Nenhuma unidade com este status.', null, u => {
+  const ok = calculado(u.o), aberta = abertos.has(u.unidade), o = u.o;
+  return `<tr class="uni ${ok ? corStatus(o) : 'st-neutro'} ${u.novo ? 'flash' : ''}" data-uni="${esc(u.unidade)}">
+    <td class="esq"><button class="abrir" aria-expanded="${aberta}"><span class="chip" title="${ok ? rotuloStatus(o) : ''}">${esc(u.unidade)}</span></button></td>
+    <td class="extra situacao">${ok ? `${rotuloStatus(o)}${u.projPct == null ? '' : ` ${pct(u.projPct, 0)}`}` : o?.erro ? 'Erro' : o && !o.orcamento ? `<button class="definir" data-editar="${esc(u.unidade)}">Definir</button>` : '–'}</td>
+    <td class="extra">${ok ? `<div class="usado">${barra(o)}<span>${pct(u.usado, 0)}</span></div>` : '–'}</td>
+    <td class="extra">${ok ? `${brlCheio(u.gastoPeriodo)} <span class="fraco">/ ${brlCheio(u.valor)}</span>` : '–'}</td>
+    <td class="forte ${u.saldo < 0 ? 'neg' : ''}">${brlCheio(u.saldo)}</td><td class="extra">${brlCheio(u.tetoDia)}</td>
+    <td class="forte" title="${esc(u.erro || '')}">${u.novo ? `<em class="plus">+${u.novo}</em> ` : ''}${inteiro(u.leads)}</td>
+    <td class="extra">${brl(u.cpl)}</td><td class="extra">${brl(u.gastoTotal)}</td><td class="extra">${inteiro(u.ativas)}</td></tr>
+  <tr class="det" ${aberta ? '' : 'hidden'}><td colspan="10"><div class="detalhes">${detalhes(u)}</div></td></tr>`;
+});
 
 function renderUnidades(d, destacar){
-  esconderDica();
-  $('visao').innerHTML = [['cards','Cards'], ['tabela','Tabela']].map(([k, t]) => `<button data-v="${k}" class="${k===visao?'on':''}" aria-pressed="${k===visao}">${t}</button>`).join('');
-  $('paiTabela').hidden = visao !== 'tabela';
-  $('grid').hidden = visao !== 'cards';
-  $('mainGrid').classList.toggle('larga', visao === 'tabela');
+  $('uniAviso').textContent = erroOrcamentos ? `Não foi possível calcular os orçamentos agora: ${erroOrcamentos}` : orcamentos?.aviso || '';
+  $('paiTabela').hidden = false;
+  $('paiErro').innerHTML = '';
   if (!d) {
     $('status-filtros').innerHTML = esqueleto('320px', 32);
     tabPainel.carregando();
-    $('grid').innerHTML = Array(17).fill(`<div class="card st-neutro" aria-hidden="true">${esqueleto('60%', 16)}${esqueleto('100%', 22)}${esqueleto('100%', 50)}</div>`).join('');
     return;
   }
   tabPainel.titulo('leads', `Leads ${quando()}`);
@@ -493,73 +483,35 @@ function renderUnidades(d, destacar){
   const quantas = k => k === 'todas' ? linhas.length : linhas.filter(u => grupoDe(u.o) === k).length;
   $('status-filtros').innerHTML = GRUPOS.filter(([k]) => quantas(k) || k === filtroStatus)
     .map(([k, t]) => `<button data-s="${k}" class="st-${k in STATUS ? k : 'neutro'} ${k===filtroStatus?'on':''}" aria-pressed="${k===filtroStatus}">${k in STATUS ? `<span class="chip">${t}</span>` : t} <b>${quantas(k)}</b></button>`).join('');
-  const visiveis = linhas.filter(u => filtroStatus === 'todas' || grupoDe(u.o) === filtroStatus);
-  tabPainel.mostrar(visiveis);
-  $('grid').innerHTML = visiveis.map(u => card(u, destacar)).join('') || '<div class="vazio">Nenhuma unidade com este status.</div>';
-  if (destacar) setTimeout(() => document.querySelectorAll('.card.flash').forEach(c => c.classList.remove('flash')), 2500);
+  const semana = new Map((resultado(somarDias(hojeBR(), -6), hojeBR()).d?.unidades || []).map(u => [u.unidade, u.leads]));
+  const focada = document.activeElement?.closest?.('tr.uni')?.dataset.uni;   // a atualização não tira o foco do teclado
+  tabPainel.mostrar(linhas.filter(u => filtroStatus === 'todas' || grupoDe(u.o) === filtroStatus)
+    .map(u => ({...u, leads7d:semana.get(u.unidade), novo:destacar ? novos[u.unidade] : 0})));
+  if (focada) linhaDe(focada)?.querySelector('.abrir').focus({preventScroll:true});
+  if (destacar) setTimeout(() => document.querySelectorAll('.uni.flash').forEach(c => c.classList.remove('flash')), 2500);
 }
-$('visao').onclick = e => { const b = e.target.closest('button'); if (b) { visao = b.dataset.v; guardar(CHAVE_VISAO, visao); renderPainel(); } };
+const linhaDe = unidade => [...$('paiLinhas').querySelectorAll('tr.uni')].find(l => l.dataset.uni === unidade);
+function abrirLinha(linha, abrir){
+  linha.querySelector('.abrir').setAttribute('aria-expanded', abrir);
+  linha.nextElementSibling.hidden = !abrir;
+  if (abrir) abertos.add(linha.dataset.uni); else abertos.delete(linha.dataset.uni);
+  guardar(CHAVE_ABERTOS, [...abertos]);
+}
+$('paiLinhas').onclick = e => {
+  const linha = e.target.closest('tr.uni');
+  if (linha && !e.target.closest('[data-editar]')) abrirLinha(linha, !abertos.has(linha.dataset.uni));
+};
+for (const [id, abrir] of [['abrirTodos', true], ['fecharTodos', false]]) {
+  $(id).onclick = () => $('paiLinhas').querySelectorAll('tr.uni').forEach(l => abrirLinha(l, abrir));
+}
 $('status-filtros').onclick = e => { const b = e.target.closest('button'); if (b) { filtroStatus = b.dataset.s; renderPainel(); } };
-
-// Detalhes do card: com o mouse parado em cima, no foco do teclado ou no toque.
-const ESPERA_DETALHE = 350;
-let esperaDetalhe = null;
-function mostrarDetalhe(alvo){
-  const {d} = doPeriodo(), u = d && linhasUnidades(d).find(x => x.unidade === alvo.dataset.det);
-  if (!u) return;
-  const l = (rotulo, v) => `<div><dt>${rotulo}</dt><dd>${v}</dd></div>`, o = u.o, {de, ate} = datas();
-  const resultados = u.leads == null ? '' : l(`Leads ${quando()}`, inteiro(u.leads)) + l('Gasto total da conta', brlExato(u.gastoTotal)) + l('Gasto em mensagens', brlExato(u.gastoMensagens))
-    + l('CPL (só mensagens)', brlExato(u.cpl)) + l('Conversas com 3+ msgs', `${inteiro(u.m3)} de ${inteiro(u.conversas)}`) + l('Campanhas ativas agora', inteiro(u.ativas));
-  const doOrcamento = !calculado(o) ? '' : l('Orçamento', brlExato(o.orcamento.valor)) + l('Gasto no período', brlExato(o.gasto)) + l('Saldo', brlExato(o.saldo))
-    + l('Usado / período decorrido', `${pct(o.usado, 0)} / ${pct(o.decorrido, 0)}`)
-    + (o.situacao === 'encerrado' ? '' : l(`Teto por dia (${plural(o.diasRestantes, 'dia', 'dias')})`, brlExato(o.tetoDia)) + l('Média dos últimos 3 dias', brlExato(o.media)) + l(`Projeção em ${dataCurta(o.orcamento.fim)}`, `${brlExato(o.projecao)} (${pct(o.projecao/o.orcamento.valor, 0)})`));
-  abrirDica(alvo, `<strong>${esc(u.unidade)}</strong>
-    ${resultados && `<dl class="linhas"><dt class="rot">${vendoHoje() ? 'Hoje' : faixa(de, ate)}</dt>${resultados}</dl>`}
-    ${doOrcamento && `<dl class="linhas"><dt class="rot">Orçamento de ${faixa(o.orcamento.inicio, o.orcamento.fim)}</dt>${doOrcamento}</dl>`}`);
-}
-const cardDe = e => e.target.closest('button') ? null : e.target.closest('[data-det]');
-$('grid').addEventListener('mouseover', e => {
-  const c = cardDe(e);
-  if (!c || c.contains(e.relatedTarget)) return;
-  clearTimeout(esperaDetalhe);
-  esperaDetalhe = setTimeout(() => { if (c.isConnected) mostrarDetalhe(c); }, ESPERA_DETALHE);
-});
-$('grid').addEventListener('mouseout', e => {
-  const c = e.target.closest('[data-det]');
-  if (c && !c.contains(e.relatedTarget)) { clearTimeout(esperaDetalhe); esconderDica(); }
-});
-$('grid').addEventListener('click', e => { const c = cardDe(e); if (c) { clearTimeout(esperaDetalhe); mostrarDetalhe(c); } });
-$('grid').addEventListener('focusin', e => { if (e.target.matches('[data-det]:focus-visible')) mostrarDetalhe(e.target); });
-$('grid').addEventListener('focusout', esconderDica);
-
-function renderOrcamento(){
-  const topo = '<div class="orc-topo"><h2>Saldo do orçamento</h2></div>';
-  if (!orcamentos) {
-    $('orc').innerHTML = topo + (erroOrcamentos
-      ? `<p class="info">Não foi possível calcular agora: ${esc(erroOrcamentos)}</p>`
-      : esqueleto('60%', 28) + Array(8).fill(`<div class="orc-lin">${esqueleto('100%', 30)}</div>`).join(''));
-    return;
-  }
-  // Quem corre mais risco de estourar vem primeiro; sem orçamento fica no fim.
-  const com = orcamentos.unidades.filter(u => u.orcamento && !u.erro).sort((a, b) => b.projecao/b.orcamento.valor - a.projecao/a.orcamento.valor);
-  const comErro = orcamentos.unidades.filter(u => u.orcamento && u.erro), sem = orcamentos.unidades.filter(u => !u.orcamento);
-  const total = com.reduce((s, u) => s + u.orcamento.valor, 0);
-  const linha = (u, classe, direita, baixo) => `<button class="orc-lin ${classe}" data-editar="${esc(u.unidade)}" title="Editar o orçamento${u.orcamento ? ` · ${faixa(u.orcamento.inicio, u.orcamento.fim)}` : ''}"><div class="a"><span class="chip">${esc(u.unidade)}</span><span>${direita}</span></div>${baixo}</button>`;
-  $('orc').innerHTML = `${topo}
-    ${orcamentos.aviso ? `<p class="orc-aviso">${esc(orcamentos.aviso)}</p>` : ''}
-    ${com.length ? `<div class="orc-total">${brlExato(somar(com, 'saldo'))}</div><p class="info">de ${brlExato(total)} em ${plural(com.length, 'unidade', 'unidades')}</p>` : '<p class="info">Nenhuma unidade com orçamento definido.</p>'}
-    <div class="orc-lista">${com.map(u => linha(u, corStatus(u), `<span class="${u.saldo < 0 ? 'neg' : ''}">${brl(u.saldo)}</span>`, barra(u))).join('')}
-      ${comErro.map(u => linha(u, 'st-neutro', '–', `<div class="b"><span>${esc(u.erro)}</span></div>`)).join('')}
-      ${sem.map(u => linha(u, 'st-neutro', 'Definir', '')).join('')}</div>`;
-}
 
 function renderPainel(destacar = false){
   const {d, erro} = doPeriodo();
   if (!d && erro) {
     $('kpis').innerHTML = $('status-filtros').innerHTML = '';
-    $('grid').hidden = false;
     $('paiTabela').hidden = true;
-    $('grid').innerHTML = `<div class="vazio"><strong>Não foi possível carregar este período</strong><span class="erro">${esc(erro)}</span><button id="tentar">Tentar de novo</button></div>`;
+    $('paiErro').innerHTML = `<div class="vazio"><strong>Não foi possível carregar este período</strong><span class="erro">${esc(erro)}</span><button id="tentar">Tentar de novo</button></div>`;
     $('tentar').onclick = () => {
       erroHoje = null;
       for (const [mes, h] of historico) if (h.erro) historico.delete(mes);
@@ -570,7 +522,6 @@ function renderPainel(destacar = false){
     renderKpis(d);
     renderUnidades(d, destacar);
   }
-  renderOrcamento();
 }
 function renderTudo(){ renderAtalhos(); renderPainel(); renderChegadas(); }
 

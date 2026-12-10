@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0a0a0b">
-<title>BLACK BE - Leads e orçamento</title>
+<title>MKT BE - Leads e orçamento</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -24,7 +24,7 @@
 <div class="wrap">
   <header class="topo">
     <div class="marca">
-      <h1>Black BE <span>Leads e orçamento</span></h1>
+      <h1>MKT BE <span>Leads e orçamento</span></h1>
       <div class="live"><span class="dot" id="dot"></span><span id="status">Conectando…</span></div>
     </div>
     <div class="topo-acoes">
@@ -53,15 +53,11 @@
     <section class="kpis" id="kpis" aria-label="Resumo do período"></section>
     <div class="barra-uni">
       <div class="filtros" id="status-filtros" role="group" aria-label="Filtrar por status"></div>
-      <div class="barra-uni-r"><button data-editar=""><svg class="ic" aria-hidden="true"><use href="#i-editar"/></svg>Editar orçamentos</button><div class="atalhos" id="visao" role="group" aria-label="Visualização"></div></div>
+      <div class="barra-uni-r"><button id="abrirTodos">Abrir todos</button><button id="fecharTodos">Fechar todos</button><button data-editar=""><svg class="ic" aria-hidden="true"><use href="#i-editar"/></svg>Editar orçamentos</button></div>
     </div>
-    <div class="main-grid" id="mainGrid">
-      <section aria-label="Unidades">
-        <div class="grid" id="grid"></div>
-        <div class="tabela" id="paiTabela" hidden><table><thead id="paiCab"></thead><tbody id="paiLinhas"></tbody></table></div>
-      </section>
-      <aside class="orc" id="orc" aria-label="Saldo do orçamento"></aside>
-    </div>
+    <p class="aviso-uni" id="uniAviso"></p>
+    <div id="paiErro"></div>
+    <div class="tabela" id="paiTabela"><table><thead id="paiCab"></thead><tbody id="paiLinhas"></tbody></table></div>
   </main>
 
   <main id="aba-chegadas" hidden>
@@ -124,7 +120,6 @@
   </form>
 </dialog>
 
-<div class="dica" id="dica" role="tooltip" hidden></div>
 <script src="/painel.js"></script>
 </body>
 </html>
