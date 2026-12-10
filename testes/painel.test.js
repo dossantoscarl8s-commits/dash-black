@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 Object.assign(process.env, { DASH_USER: '', DASH_PASSWORD: 'senha-de-teste', AUTH_SECRET: 'segredo-apenas-para-teste' });
 const { instalar, estado } = require('./simulacao');
 const { calcular, classificar } = require('../lib/controle');
-const { ehData, periodoValido, hojeBrasil, diasAntes, somarDias } = require('../lib/datas');
+const { ehData, hojeBrasil, diasAntes, somarDias } = require('../lib/datas');
 const { criarCookie, sessaoValida } = require('../lib/sessao');
 
 const PATOS = 'act_420039537079218';
@@ -27,12 +27,10 @@ test.after(() => servidor.close());
 const pedir = (caminho, opcoes = {}) => fetch(base + caminho, { redirect: 'manual', ...opcoes, headers: { cookie, ...opcoes.headers } });
 const enviar = (caminho, corpo, headers) => pedir(caminho, { method: 'POST', body: JSON.stringify(corpo), headers });
 
-test('datas: recusa inexistentes, futuras e períodos longos', () => {
+test('datas: recusa as que não existem', () => {
   assert.equal(ehData('2026-02-31'), false);
-  assert.equal(periodoValido(hoje, somarDias(hoje, 1)), false);
-  assert.equal(periodoValido(hoje, diasAntes(hoje, 1)), false);
-  assert.equal(periodoValido(diasAntes(hoje, 200), hoje), false);
-  assert.equal(periodoValido(diasAntes(hoje, 6), hoje), true);
+  assert.equal(ehData('2026-13-01'), false);
+  assert.equal(ehData('2026-12-10'), true);
 });
 
 test('controle: saldo, teto por dia, projeção e período decorrido', () => {
@@ -86,7 +84,7 @@ test('acesso: sem login só abrem a entrada e os links rastreados', async () => 
     assert.equal(r.status, 302, c);
     assert.equal(r.headers.get('location'), '/login.html');
   }
-  for (const c of ['/api/leads', '/api/orcamentos', '/api/estrategia', '/api/acessos?link=patos']) assert.equal((await pedir(c, sem)).status, 401, c);
+  for (const c of ['/api/leads', '/api/orcamentos', '/api/estrategia', '/api/historico?mes=2026-12', '/api/acessos?link=patos']) assert.equal((await pedir(c, sem)).status, 401, c);
   assert.equal((await enviar('/api/orcamentos', {}, { cookie: '' })).status, 401);
   for (const c of ['/login.html', '/estilo.css', '/patos/', '/natal/', '/rastreio.js', '/api/entrar']) assert.equal((await pedir(c, sem)).status, 200, c);
   const visita = await enviar('/api/acessos', { link: 'natal' }, { cookie: '', 'user-agent': 'Mozilla/5.0 (iPhone)' });
@@ -106,11 +104,8 @@ test('leads: CPL usa só mensagens e o gasto total soma tudo', async () => {
   const { unidades } = await (await pedir('/api/leads')).json();
   const u = unidades.find(x => x.unidade === 'PATOS');
   assert.deepEqual([u.leads, u.leadsMensagens, u.gastoMensagens, u.gastoTotal, u.campanhasAtivas], [6, 5, 50, 100, 3]);
-  assert.deepEqual(u.anuncios[0], { id: '[MENSAGENS] A', nome: 'Anúncio [MENSAGENS] A', conjunto: 'Conj', campanha: '[MENSAGENS] A', leads: 5 });
-  const soma = await (await pedir(`/api/leads?de=${diasAntes(hoje, 1)}&ate=${hoje}`)).json();
-  const p = soma.unidades.find(x => x.unidade === 'PATOS');
-  assert.deepEqual([p.leads, p.gastoTotal, p.gastoMensagens], [10, 200, 150]);
-  assert.equal((await pedir('/api/leads?de=2026-13-01&ate=x')).status, 400);
+  assert.deepEqual(u.anuncios[0], { id: '[MENSAGENS] A', nome: 'Anúncio [MENSAGENS] A', campanha: '[MENSAGENS] A', leads: 5 });
+  assert.equal((await pedir('/api/leads?de=2026-12-01&ate=2026-12-02')).status, 400);
 });
 
 test('leads: falha numa conta não derruba as outras', async () => {
@@ -121,11 +116,24 @@ test('leads: falha numa conta não derruba as outras', async () => {
   assert.equal(unidades.filter(x => x.erro).length, 1);
 });
 
-test('controle orçamento: leads do dia e de 7 dias', async () => {
-  for (const [q, esperado] of [['', [6, 10]], [`?data=${diasAntes(hoje, 1)}`, [4, 4]]]) {
-    const { unidades } = await (await pedir('/api/estrategia' + q)).json();
+test('histórico: cada dia encerrado do mês, sem hoje e sem outro mês', async () => {
+  const d1 = diasAntes(hoje, 1);
+  estado.chamadas.length = 0;
+  const { unidades } = await (await pedir(`/api/historico?mes=${d1.slice(0, 7)}&ate=${d1}`)).json();
+  const { dias, erro } = unidades.find(u => u.unidade === 'PATOS');
+  assert.equal(erro, null);
+  assert.deepEqual(dias, { [d1]: { leads: 4, leadsMensagens: 4, gastoMensagens: 100, gastoTotal: 100, conversas: 4, m3: 0, bloqueios: 0 } });
+  assert.ok(estado.chamadas.every(c => !decodeURIComponent(c.relative_url).includes(`"until":"${hoje}"`)));
+  for (const mes of ['2026-13', 'x', '2020-01', '2099-01']) assert.equal((await pedir('/api/historico?mes=' + mes)).status, 400, mes);
+});
+
+test('controle orçamento: alcance e orçamento diário, ao vivo e em dia encerrado', async () => {
+  for (const q of ['', `?data=${diasAntes(hoje, 1)}`]) {
+    const { unidades, anuncios } = await (await pedir('/api/estrategia' + q)).json();
     const u = unidades.find(x => x.unidade === 'PATOS');
-    assert.deepEqual([u.leadsHoje, u.leads7d, u.erro], [...esperado, null]);
+    assert.equal(u.erro, null);
+    assert.ok(u.orcamento > 0 && u.consumido === 100 && u.alcanceHoje > 0 && u.alcance7d > 0);
+    assert.equal(anuncios, undefined);
   }
 });
 

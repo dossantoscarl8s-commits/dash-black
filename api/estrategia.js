@@ -1,12 +1,11 @@
 // Rota serverless (Vercel): GET /api/estrategia
-// Aba Controle Orçamento: orçamento diário consumido, alcance e leads por unidade e resultado por anúncio.
+// Aba Controle Orçamento: orçamento diário, consumido e alcance por unidade.
+// Os leads da aba vêm de /api/leads e /api/historico, já carregados pelo Painel.
 // É mais pesada que /api/leads, por isso só roda com a tela aberta e fica mais tempo em cache.
 
 const CONTAS = require('../lib/contas');
 const { hojeBrasil, dataValida, diasAntes } = require('../lib/datas');
-const {
-  ehMensagens, contarLeads, valorAcao, campos, periodo, ATIVAS, consultarMeta, lerItem, TIPO_CONVERSA, TIPO_MSG_3,
-} = require('../lib/meta');
+const { campos, periodo, ATIVAS, consultarMeta, lerItem } = require('../lib/meta');
 const { protegida } = require('../lib/sessao');
 
 // Orçamento e período mudam pouco e a consulta de conjuntos é a que mais esbarra no limite da
@@ -14,30 +13,18 @@ const { protegida } = require('../lib/sessao');
 const VALIDADE_CONJUNTOS = 10 * 60 * 1000;
 let conjuntosGuardados = null;   // {em, porConta: Map(adAccountId → {data} ou {erro})}
 
-// Alcance e leads do dia e dos 7 dias que terminam nele, iguais ao vivo e em dia encerrado. O alcance
-// só vale no nível da conta (não dá para somar); os leads vêm por campanha, como no Painel.
-const consultasDeResultado = (id, dia) => {
-  const hoje = periodo(dia, dia), semana = periodo(diasAntes(dia, 6), dia);
-  return [
-    `${id}/insights?level=account&${hoje}&fields=reach`,
-    `${id}/insights?level=account&${semana}&fields=reach`,
-    `${id}/insights?level=campaign&${hoje}&limit=500&fields=actions`,
-    `${id}/insights?level=campaign&${semana}&limit=500&fields=actions`,
-  ];
-};
+// Alcance do dia e dos 7 dias que terminam nele. Só vale no nível da conta: não dá para somar.
+const consultasDeAlcance = (id, dia) => [
+  `${id}/insights?level=account&${periodo(dia, dia)}&fields=reach`,
+  `${id}/insights?level=account&${periodo(diasAntes(dia, 6), dia)}&fields=reach`,
+];
+const alcances = ([hoje, semana]) => ({ alcanceHoje: numero(hoje.data?.[0]?.reach), alcance7d: numero(semana.data?.[0]?.reach) });
 
-function resumirResultado([hoje, semana, leadsHoje, leads7d]) {
-  const alcance = x => numero(x.data?.[0]?.reach);
-  const leads = x => (x.data ? x.data.reduce((s, l) => s + contarLeads(l.actions), 0) : null);
-  return { alcanceHoje: alcance(hoje), leadsHoje: leads(leadsHoje), alcance7d: alcance(semana), leads7d: leads(leads7d) };
-}
-
-// Seis consultas por conta, sempre nesta ordem.
-const POR_CONTA = 6;
+// Três consultas por conta, sempre nesta ordem.
+const POR_CONTA = 3;
 const consultasDaConta = id => [
-  ...consultasDeResultado(id, hojeBrasil()),
-  `${id}/campaigns?effective_status=${ATIVAS}&limit=500&fields=${campos('id,name,daily_budget,insights.date_preset(today){spend}')}`,
-  `${id}/ads?effective_status=${ATIVAS}&limit=300&fields=${campos('id,name,campaign_id,insights.date_preset(today){spend,impressions,ctr,actions}')}`,
+  ...consultasDeAlcance(id, hojeBrasil()),
+  `${id}/campaigns?effective_status=${ATIVAS}&limit=500&fields=${campos('id,daily_budget,insights.date_preset(today){spend}')}`,
 ];
 const consultaConjuntos = id =>
   `${id}/adsets?effective_status=${ATIVAS}&limit=500&fields=${campos('campaign_id,daily_budget,start_time,end_time')}`;
@@ -46,12 +33,15 @@ const consultaConjuntos = id =>
 // vale o configurado hoje nas campanhas que gastaram naquela data, sem filtrar pelo status atual.
 const CACHE_DIA_ENCERRADO = 3600;
 const consultasDoDia = (id, data) => [
-  ...consultasDeResultado(id, data),
-  `${id}/insights?level=ad&${periodo(data, data)}&limit=500&fields=${campos('ad_id,ad_name,campaign_id,campaign_name,spend,impressions,ctr,actions')}`,
-  `${id}/campaigns?limit=500&fields=${campos('id,name,daily_budget')}`,
+  ...consultasDeAlcance(id, data),
+  `${id}/insights?level=campaign&${periodo(data, data)}&limit=500&fields=campaign_id,spend`,
+];
+const consultasDeConfiguracao = id => [
+  `${id}/campaigns?limit=500&fields=id,daily_budget`,
   `${id}/adsets?limit=500&fields=${campos('campaign_id,daily_budget,start_time,end_time')}`,
 ];
-const POR_CONTA_DIA = 7;
+// A configuração é a mesma para qualquer dia: guardada, trocar de dia faz só as consultas do dia.
+let configuracaoGuardada = null;   // {em, itens}
 
 const numero = v => (v != null ? Number(v) : null);
 
@@ -80,56 +70,33 @@ function resumirOrcamento(campanhas, conjuntos, agora = Date.now()) {
   return { orcamento, consumido, semDiario, foraDoPeriodo: conjuntos.length - vigentes.length };
 }
 
-function resumirAnuncio(id, nome, row, unidade, campanha) {
-  if (!row) return null;
-  return {
-    id,
-    nome: nome || 'Sem nome',
-    unidade,
-    campanha,
-    gasto: Number(row.spend) || 0,
-    impressoes: Number(row.impressions) || 0,
-    ctr: numero(row.ctr),
-    conversas: valorAcao(row.actions, TIPO_CONVERSA),
-    m3: valorAcao(row.actions, TIPO_MSG_3),
-  };
-}
-
 async function resumirDia(contas, data, token) {
-  const itens = await consultarMeta(contas.flatMap(c => consultasDoDia(c.adAccountId, data)), token);
+  const guardada = configuracaoGuardada && Date.now() - configuracaoGuardada.em < VALIDADE_CONJUNTOS ? configuracaoGuardada.itens : null;
+  const [doDia, configuracao] = await Promise.all([
+    consultarMeta(contas.flatMap(c => consultasDoDia(c.adAccountId, data)), token).then(x => x.map(lerItem)),
+    guardada || consultarMeta(contas.flatMap(c => consultasDeConfiguracao(c.adAccountId)), token).then(x => x.map(lerItem)),
+  ]);
+  if (!guardada && !configuracao.some(x => x.erro)) configuracaoGuardada = { em: Date.now(), itens: configuracao };
   const meioDoDia = Date.parse(`${data}T12:00:00-03:00`);
-  const anuncios = [];
 
-  const unidades = contas.map((c, i) => {
-    const respostas = itens.slice(i * POR_CONTA_DIA, (i + 1) * POR_CONTA_DIA).map(lerItem);
-    const [linhas, campanhas, conjuntos] = respostas.slice(4);
-    const erro = respostas.find(x => x.erro)?.erro || null;
-
-    const gastos = new Map();
-    for (const row of linhas.data || []) {
-      gastos.set(row.campaign_id, (gastos.get(row.campaign_id) || 0) + (Number(row.spend) || 0));
-      if (!ehMensagens(row.campaign_name)) continue;
-      const anuncio = resumirAnuncio(row.ad_id, row.ad_name, row, c.unidade, row.campaign_name);
-      if (anuncio) anuncios.push(anuncio);
-    }
-
+  return contas.map((c, i) => {
+    const respostas = doDia.slice(i * POR_CONTA, (i + 1) * POR_CONTA);
+    const linhas = respostas[2];
+    const [campanhas, conjuntos] = configuracao.slice(i * 2, i * 2 + 2);
+    const gastos = new Map((linhas.data || []).map(l => [l.campaign_id, l.spend]));
     const comGasto = (campanhas.data || [])
       .filter(x => gastos.has(x.id))
       .map(x => ({ ...x, insights: { data: [{ spend: gastos.get(x.id) }] } }));
-    const orcamento = campanhas.data && conjuntos.data && linhas.data
-      ? resumirOrcamento(comGasto, conjuntos.data, meioDoDia)
-      : { orcamento: null, consumido: null, semDiario: null };
-
     return {
       unidade: c.unidade,
-      adAccountId: c.adAccountId,
-      ...orcamento,
+      ...(campanhas.data && conjuntos.data && linhas.data
+        ? resumirOrcamento(comGasto, conjuntos.data, meioDoDia)
+        : { orcamento: null, consumido: null, semDiario: null }),
       foraDoPeriodo: null,
-      ...resumirResultado(respostas),
-      erro,
+      ...alcances(respostas),
+      erro: [...respostas, campanhas, conjuntos].find(x => x.erro)?.erro || null,
     };
   });
-  return { unidades, anuncios };
 }
 
 module.exports = protegida(async (req, res) => {
@@ -147,10 +114,10 @@ module.exports = protegida(async (req, res) => {
   }
   if (data) {
     try {
-      const { unidades, anuncios } = await resumirDia(contas, data, token);
+      const unidades = await resumirDia(contas, data, token);
       const cache = unidades.some(u => u.erro) ? 30 : CACHE_DIA_ENCERRADO;
       res.setHeader('Cache-Control', `s-maxage=${cache}`);
-      res.status(200).json({ atualizadoEm: new Date().toISOString(), unidades, anuncios });
+      res.status(200).json({ atualizadoEm: new Date().toISOString(), unidades });
     } catch (e) {
       res.status(502).json({ erro: 'Falha ao consultar a Meta: ' + e.message });
     }
@@ -165,7 +132,6 @@ module.exports = protegida(async (req, res) => {
       ...contas.flatMap(c => consultasDaConta(c.adAccountId)),
       ...(conjuntosValidos ? [] : contas.map(c => consultaConjuntos(c.adAccountId))),
     ], token);
-    const anuncios = [];
 
     if (!conjuntosValidos) {
       const anterior = conjuntosGuardados?.porConta;
@@ -180,19 +146,9 @@ module.exports = protegida(async (req, res) => {
 
     const unidades = contas.map((c, i) => {
       const respostas = itens.slice(i * POR_CONTA, (i + 1) * POR_CONTA).map(lerItem);
-      const [campanhas, ads] = respostas.slice(4);
+      const campanhas = respostas[2];
       const conjuntos = conjuntosGuardados.porConta.get(c.adAccountId);
       const erro = [...respostas, conjuntos].find(x => x.erro)?.erro || null;
-
-      if (campanhas.data && ads.data) {
-        const porId = new Map(campanhas.data.map(x => [x.id, x]));
-        for (const ad of ads.data) {
-          const campanha = porId.get(ad.campaign_id);
-          if (!campanha || !ehMensagens(campanha.name)) continue;
-          const anuncio = resumirAnuncio(ad.id, ad.name, ad.insights?.data?.[0], c.unidade, campanha.name);
-          if (anuncio) anuncios.push(anuncio);
-        }
-      }
 
       const orcamento = campanhas.data && conjuntos.data
         ? resumirOrcamento(campanhas.data, conjuntos.data)
@@ -200,9 +156,8 @@ module.exports = protegida(async (req, res) => {
 
       return {
         unidade: c.unidade,
-        adAccountId: c.adAccountId,
         ...orcamento,
-        ...resumirResultado(respostas),
+        ...alcances(respostas),
         erro,
       };
     });
@@ -210,7 +165,7 @@ module.exports = protegida(async (req, res) => {
     // Resposta com erro fica pouco tempo em cache para não prender a falha por 5 min.
     const cache = unidades.some(u => u.erro) ? 30 : 300;
     res.setHeader('Cache-Control', `s-maxage=${cache}, stale-while-revalidate=60`);
-    res.status(200).json({ atualizadoEm: new Date().toISOString(), unidades, anuncios });
+    res.status(200).json({ atualizadoEm: new Date().toISOString(), unidades });
   } catch (e) {
     res.status(502).json({ erro: 'Falha ao consultar a Meta: ' + e.message });
   }

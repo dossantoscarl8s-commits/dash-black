@@ -54,7 +54,9 @@ function responderMeta(relativa) {
     const periodo = entre(since, until);
     const linhas = periodo.flatMap(([, l]) => l);
     const gasto = lista => lista.reduce((s, x) => s + x.gasto, 0).toFixed(2);
-    if (p.get('time_increment')) data = periodo.map(([d, l]) => ({ date_start: d, spend: gasto(l) }));
+    if (p.get('time_increment') && p.get('level') === 'campaign') {
+      data = periodo.flatMap(([d, l]) => agrupar(l, 'campanha').map(x => ({ date_start: d, campaign_name: x.campanha, spend: x.gasto.toFixed(2), actions: acoes(x.leads) })));
+    } else if (p.get('time_increment')) data = periodo.map(([d, l]) => ({ date_start: d, spend: gasto(l) }));
     else if (p.get('level') === 'account') data = linhas.length ? [{ spend: gasto(linhas), reach: String(linhas.length * 100) }] : [];
     else {
       data = agrupar(linhas, p.get('level') === 'ad' ? 'id' : 'campanha').map(x => ({
@@ -89,6 +91,8 @@ function instalar(dados) {
     if (url.hostname === 'graph.facebook.com') {
       const lote = JSON.parse(opcoes.body.get('batch'));
       estado.chamadas.push(...lote);
+      // SIMULACAO_ATRASO imita a demora da Meta, em ms por lote.
+      if (process.env.SIMULACAO_ATRASO) await new Promise(ok => setTimeout(ok, Number(process.env.SIMULACAO_ATRASO)));
       if (lote.length > 50) return Response.json({ error: { message: 'Too many requests in batch' } });
       return Response.json(lote.map(x => responderMeta(x.relative_url)));
     }

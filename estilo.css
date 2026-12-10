@@ -115,20 +115,14 @@ input,select{background:var(--bg);color:var(--txt);border:1px solid var(--line2)
 
 /* chegadas */
 .dia-cheg{font-size:13px;font-weight:600;color:var(--mut);margin:16px 0 8px}
-.lista-cheg{list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:6px 12px}
-.lead{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:3px 4px 3px 12px;font-size:13px}
-.lead>span{display:inline-flex;align-items:center;gap:6px;min-width:0}
-.lead .ic{color:var(--mut)}
-.lead .u{flex:1;font-weight:600}
-.lead .u em{font-style:normal;color:var(--acc)}
-.lead .h{color:var(--mut)}
-.lead button{background:none;border-color:transparent;padding:6px 9px}
-.lead button .ic{color:var(--acc)} .lead button.sem .ic{color:var(--mut)}
-@media (hover:hover){.lead button:hover{background:var(--card2)}}
-.mais{display:flex;margin:16px auto 0}
+.lista-cheg{list-style:none;max-width:820px;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.lista-cheg li{display:grid;grid-template-columns:48px 150px minmax(0,1fr);gap:12px;padding:6px 14px;font-size:13px}
+.lista-cheg li+li{border-top:1px solid var(--line)}
+.lista-cheg time,.lista-cheg span{color:var(--mut)}
+.lista-cheg span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mais{margin-top:12px}
+#aba-chegadas .bar-acoes{max-width:820px}
 .dica{position:fixed;z-index:20;width:max-content;max-width:min(340px,calc(100vw - 24px));background:var(--card2);border:1px solid var(--line2);border-radius:12px;padding:11px 13px;font-size:13px;box-shadow:0 12px 34px rgba(0,0,0,.6);display:grid;gap:8px}
-.dica>div{display:grid;grid-template-columns:16px 1fr;gap:9px;align-items:start;overflow-wrap:anywhere}
-.dica .ic{color:var(--acc);margin-top:2px}
 
 /* estados */
 .vazio{background:var(--card);border:1px dashed var(--line2);border-radius:14px;padding:34px 20px;text-align:center;color:var(--mut);grid-column:1/-1;display:grid;gap:10px;justify-items:center}
@@ -212,6 +206,7 @@ dialog td{white-space:normal;overflow-wrap:anywhere}
   .cal-dias button{min-height:42px}
   .orc{order:0}
   .ed-lin{grid-template-columns:1fr 1fr} .ed-lin strong{grid-column:1} 
+  .lista-cheg li{grid-template-columns:42px 112px minmax(0,1fr);gap:8px;padding:7px 10px}
   input,select{font-size:16px;min-height:42px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

@@ -6,6 +6,9 @@
     "api/acessos.js": {
       "maxDuration": 30
     },
+    "api/historico.js": {
+      "maxDuration": 60
+    },
     "api/orcamentos.js": {
       "maxDuration": 60
     }

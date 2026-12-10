@@ -4,8 +4,8 @@ Página estática com rotas serverless no Vercel, sem framework nem dependência
 
 ## Telas
 - **Painel**: todas as unidades em cards compactos ou em tabela ordenável, das mais críticas para as mais folgadas, com filtro por status. Os detalhes abrem ao parar o mouse ou tocar no card. Atualiza a cada 30 s, só com a aba visível.
-- **Chegadas**: os leads percebidos neste navegador, com anúncio, campanha e conjunto no balão do ícone.
-- **Controle Orçamento**: orçamento diário, alcance e leads por unidade e resultado por anúncio, no último dia do período escolhido.
+- **Chegadas**: lista simples dos leads percebidos neste navegador (hora, unidade e anúncio).
+- **Controle Orçamento**: orçamento diário, alcance e leads por unidade. Orçamento e alcance são do último dia do período escolhido.
 - **Logs**: atualizações e erros deste navegador.
 
 Atalhos de período na URL: `?periodo=ontem|7dias|mes` ou `?de=AAAA-MM-DD&ate=AAAA-MM-DD`. `?demo` mostra números fictícios.
@@ -20,6 +20,7 @@ Atalhos de período na URL: `?periodo=ontem|7dias|mes` ou `?de=AAAA-MM-DD&ate=AA
 ## Arquivos
 - `middleware.js` e `lib/sessao.js`: login. Tudo exige sessão, menos a tela de entrada e os links rastreados.
 - `api/leads.js`, `api/estrategia.js`, `api/orcamentos.js`: consultas à Meta, em lote (`lib/meta.js`). Só leitura.
+- `api/historico.js`: resultado por dia de um mês. A tela carrega uma vez e soma os dias, então trocar de período não consulta a Meta de novo.
 - `lib/controle.js`: cálculo dos indicadores. `lib/orcamentos.js`: onde os orçamentos ficam salvos (`ler` e `salvar`), hoje a planilha Google dos acessos, em colunas `orc_*`.
 - `lib/contas.js`: unidades e contas. `lib/orcamentosIniciais.js`: valores que valem até alguém salvar outros.
 - `patos/`, `natal/`, `rastreio.js`, `api/acessos.js`, `planilha/acessos.gs`: links rastreados. Link novo entra também em `lib/links.js`.
