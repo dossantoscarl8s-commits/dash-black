@@ -385,9 +385,9 @@ const esqueleto = (largura, altura) => `<span class="esq-c" style="width:${largu
 const barra = o => `<div class="barra"><i style="width:${Math.min(o.usado*100, 100).toFixed(1)}%"></i><b style="left:${(o.decorrido*100).toFixed(1)}%" title="Parte do período que já passou"></b></div>`;
 
 function renderKpis(d){
-  const kpi = (rotulo, valor, sub, classe = '', dica = '') => `<div class="kpi ${classe}" ${dica ? `title="${esc(dica)}"` : ''}><div class="l">${rotulo}</div><div class="v">${valor}</div><div class="s">${sub}</div></div>`;
+  const kpi = (rotulo, valor, sub, dica = '') => `<div class="kpi" ${dica ? `title="${esc(dica)}"` : ''}><div class="l">${rotulo}</div><div class="v">${valor}</div><div class="s">${sub}</div></div>`;
   if (!d) {
-    $('kpis').innerHTML = ['Leads','Gasto total','CPL','Qualificação','Campanhas ativas','Saldo do orçamento'].map((r, i) => kpi(r, esqueleto('70%', 30), esqueleto('90%', 12), i ? '' : 'main')).join('');
+    $('kpis').innerHTML = ['Leads','Gasto','CPL','Saldo do orçamento'].map(r => kpi(r, esqueleto('70%', 30), esqueleto('90%', 12))).join('');
     return;
   }
   const ok = d.unidades.filter(u => u.leads != null);
@@ -397,12 +397,13 @@ function renderKpis(d){
   const com = (orcamentos?.unidades || []).filter(u => u.orcamento && !u.erro);
   const {de, ate} = datas();
   $('kpis').innerHTML = [
-    kpi(`Leads ${quando()}${vendoHoje() ? '' : ` · ${faixa(de, ate)}`}`, inteiro(somar(ok, 'leads')), chegaram ? `+${chegaram} na última atualização` : `${ok.length} de ${d.unidades.length} unidades`, 'main'),
-    kpi('Gasto total', brl(somar(ok, 'gastoTotal')), `${brl(somar(ok, 'gastoMensagens'))} em mensagens`, '', 'Todas as campanhas das contas, inclusive Reconhecimento.'),
-    kpi('CPL', brl(razao(somar(ok, 'gastoMensagens'), somar(ok, 'leadsMensagens'))), 'só campanhas de mensagens', '', 'Gasto das campanhas [MENSAGENS] ÷ leads dessas campanhas.'),
-    kpi('Qualificação', pct(razao(m3, conversas)), `${inteiro(m3)} de ${inteiro(conversas)} conversas`, '', `Conversas com 3 ou mais mensagens do cliente ÷ conversas iniciadas. ${plural(somar(ok, 'bloqueios'), 'bloqueio', 'bloqueios')} no período.`),
-    kpi('Campanhas ativas', ativas.length ? inteiro(somar(ativas, 'campanhasAtivas')) : '–', 'agora, em todas as contas'),
-    kpi('Saldo do orçamento', com.length ? brlCheio(somar(com, 'saldo')) : '–', com.length ? `de ${brlCheio(com.reduce((s, u) => s + u.orcamento.valor, 0))} em ${plural(com.length, 'unidade', 'unidades')}` : orcamentos ? 'nenhum orçamento definido' : 'sem dados agora'),
+    kpi(`Leads ${quando()}${vendoHoje() ? '' : ` · ${faixa(de, ate)}`}`, inteiro(somar(ok, 'leads')),
+      chegaram ? `+${chegaram} na última atualização` : ok.length < d.unidades.length ? `${ok.length} de ${d.unidades.length} unidades` : `${pct(razao(m3, conversas), 0)} qualificados`,
+      `Qualificados: ${inteiro(m3)} de ${inteiro(conversas)} conversas tiveram 3 ou mais mensagens do cliente. ${plural(somar(ok, 'bloqueios'), 'bloqueio', 'bloqueios')}.`),
+    kpi(`Gasto ${quando()}`, brl(somar(ok, 'gastoTotal')), ativas.length ? `${inteiro(somar(ativas, 'campanhasAtivas'))} campanhas ativas` : '',
+      `Todas as campanhas das contas, inclusive Reconhecimento. ${brl(somar(ok, 'gastoMensagens'))} em mensagens.`),
+    kpi('CPL', brl(razao(somar(ok, 'gastoMensagens'), somar(ok, 'leadsMensagens'))), 'só mensagens', 'Gasto das campanhas [MENSAGENS] ÷ leads dessas campanhas.'),
+    kpi('Saldo do orçamento', com.length ? brlCheio(somar(com, 'saldo')) : '–', com.length ? `de ${brlCheio(com.reduce((s, u) => s + u.orcamento.valor, 0))}` : orcamentos ? 'nenhum orçamento definido' : 'sem dados agora', com.length ? `${plural(com.length, 'unidade', 'unidades')} com orçamento` : ''),
   ].join('');
 }
 
@@ -431,20 +432,19 @@ let aberto = lerGuardado(CHAVE_ABERTO, null);   // unidade com os detalhes abert
 
 // O que aparece ao abrir a unidade.
 function detalhes(u){
-  const l = (rotulo, v) => `<div><dt>${rotulo}</dt><dd>${v}</dd></div>`, o = u.o, {de, ate} = datas();
+  const l = (rotulo, v) => `<div><dt>${rotulo}</dt><dd>${v}</dd></div>`, o = u.o;
   const bloco = (titulo, linhas) => `<dl class="linhas"><dt class="rot">${titulo}</dt>${linhas}</dl>`;
-  const resultados = u.leads == null ? `<p class="erro">Leads: ${esc(u.erro)}</p>` : bloco(vendoHoje() ? 'Hoje' : faixa(de, ate),
-    l(`Leads ${quando()}`, inteiro(u.leads)) + l('Leads em 7 dias', inteiro(u.leads7d)) + l('CPL de mensagens', brlExato(u.cpl))
-    + l('Conversas 3+ msgs', `${inteiro(u.m3)} de ${inteiro(u.conversas)}`) + l('Campanhas ativas agora', inteiro(u.ativas)));
-  const gastos = u.leads == null ? '' : bloco('Gasto da conta',
-    l('Mensagens', brlExato(u.gastoMensagens)) + l('Outras campanhas', brlExato(u.gastoTotal - u.gastoMensagens)) + l('Total', brlExato(u.gastoTotal)));
+  const resultados = u.leads == null ? `<p class="erro">Leads: ${esc(u.erro)}</p>` : bloco('Leads',
+    l('Últimos 7 dias', inteiro(u.leads7d)) + l('Qualificados', `${inteiro(u.m3)} de ${inteiro(u.conversas)}`) + l('Campanhas ativas', inteiro(u.ativas)));
+  const gastos = u.leads == null ? '' : bloco(`Gasto ${quando()}`,
+    l('Mensagens', brlExato(u.gastoMensagens)) + l('Outras campanhas', brlExato(u.gastoTotal - u.gastoMensagens)));
   const orcamento = !o ? `<p class="fraco">${erroOrcamentos ? 'Orçamento indisponível agora' : 'Carregando o orçamento…'}</p>`
     : !o.orcamento ? '<p class="fraco">Esta unidade ainda não tem orçamento.</p>'
     : o.erro ? `<p class="erro">Orçamento: ${esc(o.erro)}</p>`
-    : bloco(`Orçamento de ${faixa(o.orcamento.inicio, o.orcamento.fim)} · ${rotuloStatus(o)}`,
-      l('Orçamento', brlExato(o.orcamento.valor)) + l(`Gasto (${pct(o.usado, 0)})`, brlExato(o.gasto)) + l('Saldo', brlExato(o.saldo)) + l('Período já passado', pct(o.decorrido, 0))
-      + (o.situacao === 'encerrado' ? '' : l(`Teto/dia (${plural(o.diasRestantes, 'dia', 'dias')})`, brlExato(o.tetoDia)) + l('Média de 3 dias', brlExato(o.media))
-        + l(`Projeção (${pct(o.projecao/o.orcamento.valor, 0)})`, brlExato(o.projecao))));
+    : bloco(`${rotuloStatus(o)} · ${faixa(o.orcamento.inicio, o.orcamento.fim)}`,
+      l('Orçamento', brlExato(o.orcamento.valor)) + l(`Gasto (${pct(o.usado, 0)})`, brlExato(o.gasto))
+      + (o.situacao === 'encerrado' ? '' : l(`Pode gastar/dia (${plural(o.diasRestantes, 'dia', 'dias')})`, brlExato(o.tetoDia)) + l('Média dos últimos 3 dias', brlExato(o.media))
+        + l(`Previsão final (${pct(o.projecao/o.orcamento.valor, 0)})`, brlExato(o.projecao))));
   return `${orcamento}${resultados}${gastos}${o ? `<button data-editar="${esc(u.unidade)}">${icone('editar')}${o.orcamento ? 'Editar' : 'Definir'} orçamento</button>` : ''}`;
 }
 
@@ -471,8 +471,7 @@ function card(u){
       <span class="par"><span class="chip" title="${ok ? rotuloStatus(o) : o && !o.orcamento ? 'Sem orçamento' : ''}">${esc(u.unidade)}</span><span class="rank ${u.campea ? 'campea' : ''}">${u.campea ? '★ ' : ''}#${u.posicao}</span><button class="expandir" aria-expanded="${aberta}" aria-label="Detalhes de ${esc(u.unidade)}" title="Detalhes"></button></span>
       <span class="par"><span title="${esc(u.erro || '')}"><b class="n">${inteiro(u.leads)}</b> <small>${u.leads === 1 ? 'lead' : 'leads'}</small>${u.novo ? `<em class="plus">+${u.novo}</em>` : ''}</span><span><small>CPL</small> <strong>${brl(u.cpl)}</strong></span></span>
       <span class="par" title="Todas as campanhas da conta"><small>Gasto ${quando()}</small> <strong>${brl(u.gastoTotal)}</strong></span>
-      ${ok ? `<span class="par"><span><small>Saldo</small> <strong class="${u.saldo < 0 ? 'neg' : ''}">${brlCheio(u.saldo)}</strong></span><span class="largo"><small>Teto/dia</small> <strong>${brlCheio(u.tetoDia)}</strong></span></span>`
-        : `<small>${o?.erro ? 'Orçamento com erro' : o ? 'Sem orçamento' : erroOrcamentos ? 'Orçamento indisponível' : 'Carregando…'}</small>`}
+      <span class="par"><small>Saldo</small> ${ok ? `<strong class="${u.saldo < 0 ? 'neg' : ''}">${brlCheio(u.saldo)}</strong>` : `<small>${o?.erro ? 'erro ao calcular' : o ? 'sem orçamento' : erroOrcamentos ? 'indisponível' : 'carregando…'}</small>`}</span>
     </div>
     <div class="detalhes" ${aberta ? '' : 'hidden'}>${detalhes(u)}</div></article>`;
 }
@@ -604,10 +603,8 @@ $('edForm').onsubmit = async e => {
 let diaControle = null;        // dia já carregado na tela
 const diasControle = new Map();   // dias encerrados já vistos, para voltar na hora
 let pedidoControle = 0;
-let fracaoDia = 1;
 const errosControle = new Set();
 
-const medidor = v => v == null ? '' : `<div class="medidor"><i style="width:${Math.min(v*100,100).toFixed(1)}%"></i><b style="left:${(fracaoDia*100).toFixed(1)}%" title="Parte do dia que já passou"></b></div>`;
 
 function usoDoPeriodo(o){
   if (!calculado(o)) return `<span class="fraco">${o?.erro ? 'Erro ao calcular' : o ? 'Sem orçamento' : '–'}</span>`;
@@ -616,16 +613,15 @@ function usoDoPeriodo(o){
 const tabUnidades = tabelaOrdenavel('uniCab', 'uniLinhas', [
   {k:'unidade', t:'Unidade', txt:true},
   {k:'usado', t:'Orçamento do período', txt:true, dica:'Barra: quanto do orçamento já foi gasto. Marca branca: quanto do período já passou. Cor: previsão para o fim do período.'},
-  {k:'orcamento', t:'Orçamento diário', dica:'Campanhas ativas da unidade com conjuntos no período de veiculação hoje'},
-  {k:'consumido', t:'Consumido', dica:'Gasto do dia nessas mesmas campanhas'},
-  {k:'pct', t:'% consumido', dica:'A marca branca mostra quanto do dia já passou'},
+  {k:'consumido', t:'Gasto / orçamento do dia', dica:'Campanhas ativas da unidade com conjuntos no período de veiculação'},
+  {k:'pct', t:'% do dia', dica:'Parte do orçamento diário já gasta'},
   {k:'alcanceHoje', t:'Alcance hoje', dica:'Todas as campanhas da unidade'},
   {k:'leads', t:'Leads hoje', dica:'Todas as campanhas da unidade, no período escolhido'},
   {k:'alcance7d', t:'Alcance 7 dias', dica:'Últimos 7 dias, contando o dia de referência'},
   {k:'leads7d', t:'Leads 7 dias', dica:'Últimos 7 dias, contando o dia de referência'},
 ], {k:'pct', dir:-1}, 'Nenhuma unidade encontrada.', u => `
-  <td class="esq">${esc(u.unidade)}</td><td class="esq">${usoDoPeriodo(u.o)}</td><td>${brl(u.orcamento)}</td><td>${brl(u.consumido)}</td>
-  <td class="forte">${pct(u.pct)}${medidor(u.pct)}</td>
+  <td class="esq">${esc(u.unidade)}</td><td class="esq">${usoDoPeriodo(u.o)}</td><td>${brlCheio(u.consumido)} <span class="fraco">/ ${brlCheio(u.orcamento)}</span></td>
+  <td class="forte">${pct(u.pct, 0)}</td>
   <td>${inteiro(u.alcanceHoje)}</td><td class="forte">${inteiro(u.leads)}</td>
   <td>${inteiro(u.alcance7d)}</td><td class="forte">${inteiro(u.leads7d)}</td>`);
 
@@ -644,20 +640,20 @@ function renderLeadsControle(){
 
 function renderControle(d, dia){
   const encerrado = dia < hojeBR();
-  fracaoDia = encerrado ? 1 : ((Date.now() - 3*36e5) % 864e5) / 864e5;
+  const fracaoDia = ((Date.now() - 3*36e5) % 864e5) / 864e5;
   tabUnidades.titulo('alcanceHoje', encerrado ? 'Alcance no dia' : 'Alcance hoje');
 
   const orcamento = somar(d.unidades, 'orcamento'), consumido = somar(d.unidades, 'consumido'), semDiario = somar(d.unidades, 'semDiario'), fora = somar(d.unidades, 'foraDoPeriodo');
   const partes = [
-    encerrado ? `Dia ${dataCurta(dia)}, encerrado` : 'Hoje',
-    `orçamento diário ${brl(orcamento)}`,
-    `consumido ${brl(consumido)} (${pct(razao(consumido, orcamento))})`,
-    encerrado ? 'orçamento pela configuração atual' : `${pct(fracaoDia)} do dia já passou`,
+    `${encerrado ? `Em ${dataCurta(dia)}` : 'Hoje'}: ${brl(consumido)} de ${brl(orcamento)} do orçamento diário (${pct(razao(consumido, orcamento), 0)})`,
+    ...(encerrado ? [] : [`${pct(fracaoDia, 0)} do dia já passou`]),
   ];
-  if (semDiario) partes.push(`${plural(semDiario, 'campanha', 'campanhas')} sem orçamento diário fora da conta`);
-  if (fora) partes.push(`${plural(fora, 'conjunto', 'conjuntos')} fora do período não ${fora===1?'conta':'contam'}`);
+  const notas = encerrado ? ['O orçamento diário é o da configuração atual'] : [];
+  if (semDiario) notas.push(`${plural(semDiario, 'campanha', 'campanhas')} sem orçamento diário fora da conta`);
+  if (fora) notas.push(`${plural(fora, 'conjunto', 'conjuntos')} fora do período não ${fora===1?'conta':'contam'}`);
   const semDados = d.unidades.filter(u => u.orcamento == null);
   if (semDados.length) partes.push(`${semDados.length} de ${d.unidades.length} unidades sem dados de orçamento agora`);
+  $('estInfo').title = notas.join('. ');
   $('estInfo').textContent = semDados.length === d.unidades.length
     ? `Orçamento indisponível agora: ${semDados[0].erro || 'sem resposta da Meta'}`
     : partes.join(' · ');
