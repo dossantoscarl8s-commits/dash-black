@@ -1,19 +1,40 @@
-# Dashboard de leads ao vivo (Meta Ads)
+# Painel de leads e orçamento (Meta Ads)
 
-- `index.html`: o painel, com as abas Painel, Campanhas, Estratégia e Logs (atualiza a cada 30 s, só com a aba visível, ou pelo botão Atualizar). Abra com `?demo` para ver com números fictícios.
-- `api/leads.js`: rota serverless que consulta as 17 contas por campanha numa única chamada batch da Graph API. Com `?data=AAAA-MM-DD`, devolve o resultado de um dia encerrado.
-- Calendário no rodapé: à meia-noite o painel zera e o dia anterior fica disponível em `?dia=AAAA-MM-DD`, congelado.
-- `api/estrategia.js`: rota da aba Estratégia (orçamento, alcance, frequência e anúncios). Só roda com a aba aberta e os dados ficam até 5 min em cache. Com `?data=AAAA-MM-DD`, traz o dia encerrado, com o orçamento pela configuração atual.
-- Chegadas recentes: 15 leads por tela, com o anúncio em tooltip. Ficam guardadas no navegador até a migração para o Supabase.
-- `patos/` e `natal/`: links rastreados que redirecionam ao WhatsApp de cada unidade; o destino fica em `DESTINO` e o envio do acesso em `rastreio.js`.
-- `api/acessos.js`: registra e resume as pessoas redirecionadas (hora, UTM, anúncio e cidade). Prováveis robôs não são gravados. Os dados ficam numa planilha Google, pelo script `planilha/acessos.gs`; a URL dele fica na variável `PLANILHA_URL` do Vercel.
-- `lib/contas.js`: lista de unidades e contas.
+Página estática com rotas serverless no Vercel, sem framework nem dependências.
 
-## Publicar no Vercel
-1. Suba esta pasta para um repositório no GitHub (ou rode `npx vercel` dentro dela).
-2. No Vercel: Add New Project, importe o repositório, sem framework.
-3. Em Settings > Environment Variables, crie `META_TOKEN` com o token da Meta.
-4. Deploy. O painel fica na raiz do domínio.
+## Telas
+- **Painel**: leads, gasto total, CPL e campanhas ativas por unidade, com o controle do orçamento em cada card e o saldo de todas na lateral. Atualiza a cada 30 s, só com a aba visível.
+- **Chegadas**: os leads percebidos neste navegador, com anúncio, campanha e conjunto no balão do ícone.
+- **Controle Orçamento**: orçamento diário, alcance e leads por unidade e resultado por anúncio, no último dia do período escolhido.
+- **Logs**: atualizações e erros deste navegador.
 
-Variáveis opcionais: `META_API_VERSION` (padrão v24.0) e `LEAD_ACTION_TYPES`
-(padrão `onsite_conversion.messaging_conversation_started_7d,lead,...`: conta conversas por mensagem iniciadas, que é o resultado das campanhas de mensagens).
+Atalhos de período na URL: `?periodo=ontem|7dias|mes` ou `?de=AAAA-MM-DD&ate=AAAA-MM-DD`. `?demo` mostra números fictícios.
+
+## Regras dos números
+- **Gasto total**: todas as campanhas da conta (`level=account`).
+- **CPL**: gasto das campanhas `[MENSAGENS]` ÷ leads dessas mesmas campanhas.
+- **Saldo**: orçamento − gasto total da conta desde o início do período.
+- **Teto por dia**: saldo ÷ dias restantes, contando hoje.
+- **Projeção**: gasto até ontem + média dos 3 últimos dias fechados em cada dia restante (hoje usa o já gasto, se passou da média). Vermelho acima de 115% do orçamento, laranja de 105 a 115%, verde de 95 a 105%, azul abaixo.
+
+## Arquivos
+- `middleware.js` e `lib/sessao.js`: login. Tudo exige sessão, menos a tela de entrada e os links rastreados.
+- `api/leads.js`, `api/estrategia.js`, `api/orcamentos.js`: consultas à Meta, em lote (`lib/meta.js`). Só leitura.
+- `lib/controle.js`: cálculo dos indicadores. `lib/orcamentos.js`: onde os orçamentos ficam salvos (`ler` e `salvar`), hoje a planilha Google dos acessos, em colunas `orc_*`.
+- `lib/contas.js`: unidades e contas. `lib/orcamentosIniciais.js`: valores que valem até alguém salvar outros.
+- `patos/`, `natal/`, `rastreio.js`, `api/acessos.js`, `planilha/acessos.gs`: links rastreados. Link novo entra também em `lib/links.js`.
+
+## Variáveis de ambiente (Vercel > Settings > Environment Variables)
+| Variável | Para quê |
+| --- | --- |
+| `META_TOKEN` | token da Meta |
+| `PLANILHA_URL` | URL `/exec` do Apps Script da planilha |
+| `DASH_PASSWORD` | senha única do painel |
+| `AUTH_SECRET` | texto aleatório com 16 caracteres ou mais, que assina o cookie |
+| `DASH_USER` | opcional: se existir, o login também pede usuário |
+
+Sem `DASH_PASSWORD` e `AUTH_SECRET` ninguém entra. Trocar a senha encerra todas as sessões; sem acesso, a sessão vence em 24 h.
+Opcionais: `META_API_VERSION` (padrão v24.0) e `LEAD_ACTION_TYPES`.
+
+## Testar no computador
+Crie `.env.local` com as variáveis (não vai para o Git) e rode `npm run dev`. Com `META_FALSA=1`, a Meta e a planilha são simuladas. `npm test` roda os testes.

@@ -1,6 +1,10 @@
 {
   "name": "dash-leads",
   "private": true,
-  "version": "1.0.0",
-  "engines": { "node": ">=18" }
+  "version": "2.0.0",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "dev": "node ferramentas/servidor-local.js",
+    "test": "node --test testes/painel.test.js"
+  }
 }

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0a0a0b">
+<title>Entrar - BLACK BE</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/estilo.css">
+</head>
+<body class="tela-login">
+<form id="entrar" class="login">
+  <h1>Black BE</h1>
+  <p class="info">Entre para ver os leads e o orçamento das unidades.</p>
+  <label id="campoUsuario" hidden>Usuário <input name="usuario" autocomplete="username" autocapitalize="none"></label>
+  <label>Senha <input name="senha" type="password" autocomplete="current-password" required autofocus></label>
+  <button class="primario" id="botao">Entrar</button>
+  <p class="ed-erro" id="erro" role="alert"></p>
+</form>
+<script>
+const $ = id => document.getElementById(id);
+fetch('/api/entrar').then(r => r.json()).then(c => {
+  $('campoUsuario').hidden = !c.pedeUsuario;
+  if (!c.pronta) $('erro').textContent = 'Login ainda não configurado: crie DASH_PASSWORD e AUTH_SECRET no Vercel.';
+}).catch(() => {});
+$('entrar').onsubmit = async e => {
+  e.preventDefault();
+  $('botao').disabled = true;
+  $('erro').textContent = '';
+  try {
+    const r = await fetch('/api/entrar', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(Object.fromEntries(new FormData(e.target))),
+    });
+    if (r.ok) { location.replace('/' + location.hash); return; }
+    $('erro').textContent = (await r.json()).erro;
+  } catch (_) {
+    $('erro').textContent = 'Sem conexão. Tente de novo.';
+  }
+  $('botao').disabled = false;
+  e.target.senha.select();
+};
+</script>
+</body>
+</html>

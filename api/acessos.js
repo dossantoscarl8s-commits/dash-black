@@ -1,10 +1,13 @@
 // Rota serverless (Vercel): /api/acessos
-// POST registra uma pessoa redirecionada por um link rastreado. GET devolve os totais para o modal.
+// POST registra uma pessoa redirecionada por um link rastreado (aberto, sem login).
+// GET devolve os totais para o modal (só com login).
 // Os acessos ficam numa planilha Google, pelo Apps Script de planilha/acessos.gs.
 
-const PLANILHA_URL = process.env.PLANILHA_URL || '';   // URL /exec do app da Web, só no Vercel
+const LINKS = require('../lib/links');
+const planilha = require('../lib/planilha');
+const { ehData } = require('../lib/datas');
+const { protegida } = require('../lib/sessao');
 
-const LINKS = ['patos', 'natal'];
 const UTMS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
 const ANUNCIO = ['campaign_name', 'adset_name', 'ad_name', 'campaign_id', 'adset_id', 'ad_id'];
 const CAMPOS = [...UTMS, 'utm_id', ...ANUNCIO];
@@ -15,7 +18,6 @@ const MAX_TEXTO = 200;
 const DIA_MS = 864e5;
 
 const texto = v => (typeof v === 'string' && v.trim() ? v.trim().slice(0, MAX_TEXTO) : null);
-const ehData = v => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
 const inicioDoDia = (data, dias = 0) => new Date(Date.parse(`${data}T00:00:00-03:00`) + dias * DIA_MS).toISOString();
 const horaBrasil = iso => new Date(Date.parse(iso) - 3 * 3600 * 1000).getUTCHours();
 
@@ -32,12 +34,6 @@ function ehRobo(a) {
   if (a.tipo === 'robô') return true;
   if (a.pais) return a.pais !== 'BR';
   return Boolean(a.uf) && !UFS.includes(a.uf);
-}
-
-async function planilha(busca, opcoes) {
-  const r = await fetch(PLANILHA_URL + busca, { ...opcoes, signal: AbortSignal.timeout(20000) });
-  const corpo = await r.text();
-  try { return JSON.parse(corpo); } catch (_) { throw new Error(`a planilha não respondeu como esperado (${r.status})`); }
 }
 
 function contar(lista, campos) {
@@ -70,8 +66,7 @@ async function registrar(req, res) {
     pais,
   };
   for (const k of CAMPOS) acesso[k] = texto(corpo[k]);
-  const r = await planilha('', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(acesso) });
-  if (!r.ok) throw new Error('a planilha não confirmou a gravação');
+  await planilha.gravar(acesso);
   res.status(204).end();
 }
 
@@ -79,10 +74,10 @@ async function resumir(req, res) {
   const { link = 'patos', de, ate } = req.query || {};
   if (!LINKS.includes(link)) { res.status(400).json({ erro: 'Link inválido.' }); return; }
   if ((de && !ehData(de)) || (ate && !ehData(ate))) { res.status(400).json({ erro: 'Data inválida.' }); return; }
-  const q = new URLSearchParams({ link });
-  if (de) q.set('de', inicioDoDia(de));
-  if (ate) q.set('ate', inicioDoDia(ate, 1));
-  const { linhas, colunas = COLUNAS } = await planilha('?' + q);
+  const q = { link };
+  if (de) q.de = inicioDoDia(de);
+  if (ate) q.ate = inicioDoDia(ate, 1);
+  const { linhas, colunas = COLUNAS } = await planilha.ler(q);
   if (!Array.isArray(linhas)) throw new Error('a planilha não devolveu os acessos');
 
   const pessoas = linhas
@@ -106,9 +101,9 @@ async function resumir(req, res) {
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (!['GET', 'POST'].includes(req.method)) { res.status(405).json({ erro: 'Método não permitido.' }); return; }
-  if (!PLANILHA_URL) { res.status(503).json({ erro: 'Rastreio ainda não configurado: falta PLANILHA_URL no Vercel.' }); return; }
+  if (!planilha.configurada()) { res.status(503).json({ erro: 'Rastreio ainda não configurado: falta PLANILHA_URL no Vercel.' }); return; }
   try {
-    await (req.method === 'POST' ? registrar : resumir)(req, res);
+    await (req.method === 'POST' ? registrar : protegida(resumir))(req, res);
   } catch (e) {
     res.status(502).json({ erro: 'Falha no rastreio: ' + e.message });
   }

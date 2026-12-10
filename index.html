@@ -3,174 +3,79 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BLACK BE - Leads1</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0a0a0b">
+<title>BLACK BE - Leads e orçamento</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<style>
-  :root{
-    --bg:#0a0a0b; --card:#141416; --card2:#1b1b1e; --line:#26262b;
-    --txt:#f4f4f5; --mut:#8b8b93; --acc:#22c55e; --acc2:#16a34a; --err:#f87171; --gold:#facc15;
-  }
-  *{box-sizing:border-box}
-  [hidden]{display:none!important}
-  body{margin:0;background:var(--bg);color:var(--txt);font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-  .wrap{width:min(84%,1120px);margin:0 auto;padding:12px 0 20px}
-  header{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between;margin-bottom:10px}
-  .tit{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px}
-  h1{font-size:16px;font-weight:700;margin:0;letter-spacing:.2px}
-  .live{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--mut)}
-  .dot{width:7px;height:7px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 0 rgba(34,197,94,.7);animation:pulse 2s infinite}
-  .dot.off{background:var(--err);animation:none}
-  .dot.fim{background:var(--mut);animation:none}
-  .cal{display:flex;gap:2px;margin:18px auto 0;width:fit-content;max-width:100%;overflow-x:auto}
-  .cal a,.cal span{display:flex;flex-direction:column;align-items:center;flex:none;min-width:36px;padding:4px 2px;border-radius:6px;color:var(--mut);font-size:12px;text-decoration:none;font-variant-numeric:tabular-nums}
-  .cal small{font-size:9px;letter-spacing:.3px;text-transform:uppercase;opacity:.7}
-  .cal span{opacity:.3}
-  .cal a:hover{background:var(--card);color:var(--txt)}
-  .cal a.on{color:var(--acc);font-weight:600}
-  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(34,197,94,.6)}70%{box-shadow:0 0 0 8px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
-  .hdr-r{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-  button{background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:7px;padding:5px 10px;font:500 12px Inter,sans-serif;cursor:pointer}
-  button:hover{border-color:#3a3a40}
-  button:disabled{opacity:.55;cursor:default}
-  button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
-  .tabs{display:flex;gap:2px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:2px}
-  .tabs button{background:none;border-color:transparent;border-radius:6px;color:var(--mut)}
-  .tabs button.on{background:var(--card2);color:var(--txt)}
-  .top{display:grid;grid-template-columns:1.2fr repeat(3,1fr);gap:8px;padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid #3a3a40}
-  .kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 13px;min-width:0}
-  .kpi .l{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.6px;font-weight:600}
-  .kpi .v{font-size:24px;font-weight:800;margin-top:2px;font-variant-numeric:tabular-nums;line-height:1.15}
-  .kpi.main .v{color:var(--acc)}
-  .kpi .s{font-size:11px;color:var(--mut);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .main-grid{display:grid;grid-template-columns:1fr 210px;gap:8px;align-items:start}
-  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:8px}
-  .card{position:relative;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:8px 10px;transition:border-color .4s, background .4s;overflow:hidden}
-  .card .rank{position:absolute;top:8px;right:10px;font-size:11px;color:var(--mut);font-weight:600}
-  .card .nm{font-size:11px;font-weight:600;color:#d4d4d8;letter-spacing:.3px;padding-right:30px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .card .n{font-size:22px;font-weight:800;margin:1px 0;font-variant-numeric:tabular-nums;line-height:1.2}
-  .card .meta{font-size:11px;color:var(--mut);display:flex;justify-content:space-between;gap:6px;line-height:1.4;font-variant-numeric:tabular-nums}
-  .card .bar{height:3px;background:var(--card2);border-radius:3px;margin-top:6px;overflow:hidden}
-  .card .bar i{display:block;height:100%;background:var(--acc2);border-radius:3px;transition:width .6s}
-  .card.flash{border-color:var(--acc);background:#10251a}
-  .card.err .n{color:var(--err);font-size:13px;font-weight:600;margin:5px 0}
-  .card.lead1 .rank{color:var(--gold)}
-  .plus{position:absolute;right:10px;top:25px;font-weight:800;color:var(--acc);font-size:15px;animation:rise 2.4s ease-out forwards}
-  @keyframes rise{0%{opacity:0;transform:translateY(6px)}15%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0;transform:translateY(-10px)}}
-  .feed{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:9px 12px}
-  .feed h2{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.6px;margin:0 0 4px;font-weight:600}
-  .ev{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--line);font-size:12px}
-  .ev:first-of-type{border-top:0}
-  .ev b{color:var(--acc)} .ev time{color:var(--mut);font-size:11px;white-space:nowrap}
-  .ev[data-dica]{cursor:help}
-  .dica{position:fixed;z-index:5;max-width:260px;background:var(--card2);border:1px solid #3a3a40;border-radius:7px;padding:6px 9px;font-size:11px;line-height:1.4;white-space:pre-line;box-shadow:0 6px 18px rgba(0,0,0,.45)}
-  .feed-pag{display:flex;align-items:center;justify-content:center;gap:2px;border-top:1px solid var(--line);margin-top:4px;padding-top:7px;font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums}
-  .feed-pag button{min-width:22px;padding:2px 4px;border-color:transparent;background:none;color:var(--mut);font-size:11px}
-  .feed-pag button:hover:not(:disabled){color:var(--txt);background:var(--card2)}
-  .feed-pag button.on{color:var(--acc);font-weight:700}
-  .empty{color:var(--mut);font-size:12px;padding:6px 0}
-  .banner{display:none;background:#2a1215;border:1px solid #5b1d22;color:#fecaca;padding:6px 11px;border-radius:8px;margin-bottom:10px;font-size:12px}
-  .demo{background:#2a2410;border-color:#5b4d1d;color:#fde68a}
-  .bar-acoes{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:8px}
-  .bar-acoes .info{font-size:12px;color:var(--mut)}
-  .filtros{display:flex;flex-wrap:wrap;gap:6px}
-  .filtros button.on{border-color:var(--acc);color:var(--acc)}
-  .ord{background:none;border:0;padding:0;font:inherit;color:inherit;border-radius:3px}
-  .ord:hover{color:var(--txt)}
-  th[aria-sort] .ord{color:var(--acc)}
-  .tabela{background:var(--card);border:1px solid var(--line);border-radius:9px;overflow:auto;max-height:min(calc(100vh - 110px),620px)}
-  .tabela.aberta{max-height:none;overflow:visible}
-  .aberta th:first-child{border-top-left-radius:8px}
-  .aberta th:last-child{border-top-right-radius:8px}
-  .secao{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.6px;margin:14px 0 6px;font-weight:600}
-  .medidor{position:relative;height:4px;background:var(--card2);border-radius:3px;margin-top:4px;min-width:90px}
-  .medidor i{display:block;height:100%;background:var(--acc2);border-radius:3px}
-  .medidor b{position:absolute;top:-2px;width:2px;height:8px;background:var(--txt)}
-  table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
-  thead{position:sticky;top:0;z-index:1}
-  th{background:var(--card2);color:var(--mut);font-size:11px;font-weight:600;text-align:right;padding:7px 10px;white-space:nowrap}
-  td{padding:6px 10px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
-  th.esq,td.esq{text-align:left}
-  td.nome{white-space:normal;min-width:160px}
-  td.forte{font-weight:700}
-  .tag{display:inline-block;min-width:62px;text-align:center;font-size:10px;font-weight:700;letter-spacing:.4px;padding:1px 6px;border-radius:5px;background:var(--card2);color:var(--mut)}
-  .tag.lead{color:var(--acc)} .tag.erro{color:var(--err)} .tag.manual,.tag.info{color:var(--txt)}
-  td.msg{text-align:left;white-space:normal;min-width:260px;width:100%}
-  dialog{width:min(94vw,1000px);max-height:88vh;padding:14px 16px;background:var(--bg);color:var(--txt);border:1px solid #3a3a40;border-radius:12px;overflow:auto}
-  dialog::backdrop{background:rgba(0,0,0,.65)}
-  dialog h2{font-size:15px;margin:0}
-  .painel-ac{display:flex;justify-content:flex-end;margin-bottom:8px}
-  .horas{display:flex;align-items:flex-end;gap:3px;height:90px}
-  .horas div{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:9px;color:var(--mut)}
-  .horas i{width:100%;background:var(--acc2);border-radius:2px 2px 0 0}
-  dialog .tabela{max-height:220px;overflow-x:hidden}
-  dialog td{white-space:normal;overflow-wrap:anywhere}
-  @media (max-width:640px){dialog .tabela{overflow-x:auto}dialog td{white-space:nowrap}}
-    @media (max-width:1000px){.top{grid-template-columns:repeat(2,1fr)}.kpi.main{grid-column:1/-1}.main-grid{grid-template-columns:1fr}.feed{max-height:none}}
-  @media (max-width:1000px){.wrap{width:auto;padding:12px 16px 20px}}
-  @media (max-width:860px){.tabela.aberta{overflow-x:auto}}
-  @media (max-width:640px){.grid{grid-template-columns:repeat(2,1fr)}header{align-items:flex-start}}
-</style>
+<link rel="stylesheet" href="/estilo.css">
 </head>
 <body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <defs>
+    <symbol id="i-unidade" viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
+    <symbol id="i-hora" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-anuncio" viewBox="0 0 24 24"><path d="M4 10v4h3l8 4.5v-13L7 10H4z"/><path d="M18.5 9.5a4 4 0 0 1 0 5"/></symbol>
+    <symbol id="i-conjunto" viewBox="0 0 24 24"><path d="M12 4l8.5 4.5L12 13 3.5 8.5 12 4z"/><path d="M3.5 13L12 17.5 20.5 13"/></symbol>
+    <symbol id="i-campanha" viewBox="0 0 24 24"><path d="M3.5 7a2 2 0 0 1 2-2H10l2 2.5h6.5a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V7z"/></symbol>
+    <symbol id="i-atualizar" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9"/><path d="M19.5 4.5V9H15"/></symbol>
+    <symbol id="i-calendario" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></symbol>
+    <symbol id="i-editar" viewBox="0 0 24 24"><path d="M4.5 19.5l1-4L16 5l3 3L8.5 18.5l-4 1z"/></symbol>
+    <symbol id="i-sair" viewBox="0 0 24 24"><path d="M14 4.5H6.5a1.5 1.5 0 0 0-1.5 1.5v12a1.5 1.5 0 0 0 1.5 1.5H14M10.5 12H20M16.5 8.5L20 12l-3.5 3.5"/></symbol>
+  </defs>
+</svg>
+
 <div class="wrap">
-  <header>
-    <div class="tit">
-      <h1>Leads Tempo Real - Black BE</h1>
+  <header class="topo">
+    <div class="marca">
+      <h1>Black BE <span>Leads e orçamento</span></h1>
       <div class="live"><span class="dot" id="dot"></span><span id="status">Conectando…</span></div>
     </div>
-    <div class="hdr-r">
-      <nav class="tabs" id="tabs" role="tablist">
-        <button role="tab" data-aba="painel">Painel</button>
-        <button role="tab" data-aba="campanhas">Campanhas</button>
-        <button role="tab" data-aba="estrategia">Estratégia</button>
-        <button role="tab" data-aba="logs">Logs</button>
-      </nav>
-      <button id="atualizar" title="Buscar os dados agora">↻ Atualizar</button>
+    <div class="topo-acoes">
+      <button id="atualizar" title="Buscar os dados agora"><svg class="ic"><use href="#i-atualizar"/></svg>Atualizar</button>
+      <button id="abrirAcessos" aria-haspopup="dialog">Acessos dos links</button>
+      <button id="sair" class="so-icone" title="Sair" aria-label="Sair"><svg class="ic"><use href="#i-sair"/></svg></button>
     </div>
   </header>
 
-  <div class="banner" id="banner"></div>
+  <div class="navegacao">
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Seções">
+      <button role="tab" data-aba="painel">Painel</button>
+      <button role="tab" data-aba="chegadas">Chegadas</button>
+      <button role="tab" data-aba="controle">Controle Orçamento</button>
+      <button role="tab" data-aba="logs">Logs</button>
+    </nav>
+    <div class="periodo" id="periodo">
+      <div class="atalhos" id="atalhos" role="group" aria-label="Período dos leads"></div>
+      <div class="calendario" id="calendario" role="dialog" aria-label="Escolher período" hidden></div>
+    </div>
+  </div>
+
+  <div class="banner" id="banner" role="status" hidden></div>
 
   <main id="aba-painel">
-    <div class="painel-ac"><button id="abrirAcessos" aria-haspopup="dialog">Acessos dos links</button></div>
-    <section class="top">
-      <div class="kpi main"><div class="l" id="totalL">Leads hoje</div><div class="v" id="total">–</div><div class="s" id="totalS">&nbsp;</div></div>
-      <div class="kpi"><div class="l">Investimento</div><div class="v" id="gasto">–</div><div class="s" id="unid">&nbsp;</div></div>
-      <div class="kpi"><div class="l">Custo por lead</div><div class="v" id="cpl">–</div><div class="s">média das unidades</div></div>
-      <div class="kpi" title="Conversas com 3 ou mais mensagens do cliente ÷ conversas iniciadas."><div class="l">Qualificação</div><div class="v" id="taxa">–</div><div class="s" id="conv">&nbsp;</div></div>
-    </section>
-
+    <section class="kpis" id="kpis" aria-label="Resumo do período"></section>
     <div class="main-grid">
-      <div class="grid" id="grid"></div>
-      <aside class="feed"><h2>Chegadas recentes</h2><div id="feed"><div class="empty">Aguardando novos leads…</div></div><div class="feed-pag" id="feedPag" hidden></div></aside>
+      <section class="grid" id="grid" aria-label="Unidades"></section>
+      <aside class="orc" id="orc" aria-label="Saldo do orçamento"></aside>
     </div>
   </main>
 
-  <main id="aba-campanhas" hidden>
+  <main id="aba-chegadas" hidden>
     <div class="bar-acoes">
-      <span class="info" id="campInfo"></span>
+      <span class="info" id="chegInfo"></span>
+      <label class="campo-linha">Unidade <select id="chegUnidade"></select></label>
     </div>
-    <div class="tabela aberta"><table>
-      <thead id="campCab"></thead>
-      <tbody id="campLinhas"></tbody>
-    </table></div>
+    <div id="chegLista"></div>
   </main>
 
-  <main id="aba-estrategia" hidden>
-    <div class="bar-acoes">
-      <span class="info" id="estInfo"></span>
-    </div>
-    <h2 class="secao">Orçamento, alcance e frequência por unidade</h2>
-    <div class="tabela aberta"><table>
-      <thead id="uniCab"></thead>
-      <tbody id="uniLinhas"></tbody>
-    </table></div>
-    <h2 class="secao" id="adTitulo">Por anúncio · hoje</h2>
-    <div class="tabela aberta"><table>
-      <thead id="adCab"></thead>
-      <tbody id="adLinhas"></tbody>
-    </table></div>
+  <main id="aba-controle" hidden>
+    <div class="bar-acoes"><span class="info" id="estInfo"></span></div>
+    <h2 class="secao">Orçamento diário, alcance e leads por unidade</h2>
+    <div class="tabela"><table><thead id="uniCab"></thead><tbody id="uniLinhas"></tbody></table></div>
+    <h2 class="secao" id="adTitulo">Por anúncio</h2>
+    <div class="tabela"><table><thead id="adCab"></thead><tbody id="adLinhas"></tbody></table></div>
   </main>
 
   <main id="aba-logs" hidden>
@@ -183,593 +88,43 @@
       </div>
       <button id="limpar">Limpar logs</button>
     </div>
-    <div class="tabela"><table>
+    <div class="tabela rolavel"><table>
       <thead><tr><th class="esq">Horário</th><th class="esq">Tipo</th><th class="esq">Evento</th></tr></thead>
       <tbody id="logLinhas"></tbody>
     </table></div>
   </main>
-
-  <nav class="cal" id="calendario" aria-label="Dias encerrados"></nav>
 </div>
+
 <dialog id="acessos" aria-labelledby="acTitulo">
   <div class="bar-acoes"><h2 id="acTitulo">Pessoas redirecionadas</h2><button id="fecharAcessos">Fechar</button></div>
   <div class="bar-acoes">
     <div class="filtros" id="acLinks"></div>
     <div class="filtros" id="acFiltros"></div>
-    <button id="acAtualizar">↻ Atualizar</button>
+    <button id="acAtualizar"><svg class="ic"><use href="#i-atualizar"/></svg>Atualizar</button>
   </div>
   <div id="acCorpo" aria-live="polite"></div>
 </dialog>
+
+<dialog id="editor" aria-labelledby="edTitulo">
+  <form id="edForm" novalidate>
+    <div class="bar-acoes"><h2 id="edTitulo">Orçamentos por unidade</h2></div>
+    <p class="info">O saldo desconta o gasto de todas as campanhas da conta, desde a data de início. Deixe o valor vazio para tirar o orçamento da unidade.</p>
+    <fieldset class="ed-todas">
+      <legend>Mesmo período para todas</legend>
+      <label>Início <input type="date" id="edDe"></label>
+      <label>Fim <input type="date" id="edAte"></label>
+      <button type="button" id="edAplicar">Aplicar a todas</button>
+    </fieldset>
+    <div class="ed-linhas" id="edLinhas"></div>
+    <div class="ed-rodape">
+      <span class="ed-erro" id="edErro" role="alert"></span>
+      <button type="button" id="edCancelar">Cancelar</button>
+      <button type="submit" class="primario" id="edSalvar">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
 <div class="dica" id="dica" role="tooltip" hidden></div>
-
-<script>
-const INTERVALO = 30000;
-const JANELA_MANUAL = 15000;   // cliques próximos no Atualizar dividem a mesma consulta
-const MAX_LOGS = 300;
-const CHAVE_LOGS = 'dash-leads-logs';
-const PARAMS = new URLSearchParams(location.search);
-const DEMO = PARAMS.has('demo');
-const isoLocal = d => [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
-const dataCurta = iso => `${iso.slice(8)}/${iso.slice(5,7)}`;
-// Com ?dia=AAAA-MM-DD a página mostra um dia encerrado, congelada, sem atualizar.
-const DIA = /^\d{4}-\d{2}-\d{2}$/.test(PARAMS.get('dia') || '') && PARAMS.get('dia') < isoLocal(new Date()) ? PARAMS.get('dia') : null;
-const INICIO_HISTORICO = '2026-11-03';
-const DIAS_CALENDARIO = 14;
-const FEED_VAZIO = DIA ? 'Dia encerrado.' : 'Aguardando novos leads…';
-const brl = v => v == null ? '–' : v.toLocaleString('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:v>=1000?0:2});
-const hora = d => d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
-const dataHora = d => d.toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'}) + ' ' + hora(d);
-const pct = v => v == null ? '–' : v.toLocaleString('pt-BR',{style:'percent',maximumFractionDigits:1});
-const razao = (a, b) => b ? a/b : null;
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const $ = id => document.getElementById(id);
-
-// Chegadas ficam guardadas neste navegador até o Supabase, inclusive depois da meia-noite.
-const CHAVE_EVENTOS = 'dash-leads-eventos';
-const CHAVE_BASE = 'dash-leads-base';
-const MAX_EVENTOS = 2000;
-const POR_PAGINA = 15;
-function lerGuardado(chave, padrao){ try { return JSON.parse(localStorage.getItem(chave)) ?? padrao; } catch(_) { return padrao; } }
-function guardar(chave, valor){ if (DEMO) return; try { localStorage.setItem(chave, JSON.stringify(valor)); } catch(_) {} }
-
-let anterior = null;       // {unidade: leads}
-let anterioresAd = {};     // {id do anúncio: leads}
-let diaAnterior = new Date().toDateString();
-let eventos = DEMO ? [] : lerGuardado(CHAVE_EVENTOS, []);
-let paginaFeed = 1;
-
-// Retoma a última leitura do dia para contar os leads que chegaram com a página fechada.
-const baseGuardada = DEMO || DIA ? null : lerGuardado(CHAVE_BASE, null);
-if (baseGuardada?.dia === isoLocal(new Date())) { anterior = baseGuardada.leads; anterioresAd = baseGuardada.ads; }
-let campanhas = [];
-let errosAtivos = {};      // {unidade: mensagem}
-let ultimoOk = null;
-let buscando = false;
-let timer = null;
-
-// ---- abas ----
-const ABAS = ['painel','campanhas','estrategia','logs'];
-let abaAtual = 'painel';
-function abrirAba(nome){
-  const aba = ABAS.includes(nome) ? nome : 'painel';
-  abaAtual = aba;
-  ABAS.forEach(a => $('aba-'+a).hidden = a !== aba);
-  document.querySelectorAll('#tabs button').forEach(b => {
-    b.classList.toggle('on', b.dataset.aba === aba);
-    b.setAttribute('aria-selected', b.dataset.aba === aba);
-  });
-}
-document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { location.hash = b.dataset.aba; });
-addEventListener('hashchange', () => { abrirAba(location.hash.slice(1)); carregarEstrategia(); });
-abrirAba(location.hash.slice(1));
-
-// ---- logs ----
-let filtroLog = 'todos';
-const ROTULOS = {ok:'ATUALIZAÇÃO', manual:'MANUAL', lead:'LEAD', erro:'ERRO', info:'INFO'};
-function lerLogs(){ try { return JSON.parse(localStorage.getItem(CHAVE_LOGS)) || []; } catch(_) { return []; } }
-function salvarLogs(){ try { localStorage.setItem(CHAVE_LOGS, JSON.stringify(logs)); } catch(_) {} }
-let logs = lerLogs();
-
-// Atualizações seguidas e erros repetidos viram uma linha só, com contador.
-function registrar(tipo, texto){
-  const topo = logs[0];
-  if (topo && topo.tipo === tipo && (tipo === 'ok' || topo.texto === texto)) {
-    topo.t = Date.now(); topo.texto = texto; topo.vezes = (topo.vezes || 1) + 1;
-  } else {
-    logs.unshift({tipo, texto, t:Date.now()});
-  }
-  logs = logs.slice(0, MAX_LOGS);
-  salvarLogs();
-  renderLogs();
-}
-function renderLogs(){
-  const passa = l => filtroLog === 'todos' || l.tipo === filtroLog || (filtroLog === 'ok' && l.tipo === 'manual');
-  const linhas = logs.filter(passa);
-  $('logLinhas').innerHTML = linhas.length
-    ? linhas.map(l => `<tr><td class="esq">${dataHora(new Date(l.t))}</td><td class="esq"><span class="tag ${l.tipo}">${ROTULOS[l.tipo]}</span></td><td class="msg">${esc(l.texto)}${l.vezes>1?` <span style="color:var(--mut)">(${l.vezes}x)</span>`:''}</td></tr>`).join('')
-    : '<tr><td class="msg" colspan="3"><div class="empty">Nenhum registro.</div></td></tr>';
-  document.querySelectorAll('#filtros button').forEach(b => b.classList.toggle('on', b.dataset.f === filtroLog));
-}
-document.querySelectorAll('#filtros button').forEach(b => b.onclick = () => { filtroLog = b.dataset.f; renderLogs(); });
-$('limpar').onclick = () => { logs = []; salvarLogs(); renderLogs(); };
-renderLogs();
-
-// ---- modo demonstração (?demo) ----
-const demoCampanha = i => {
-  const conversas = Math.floor(Math.random()*14), m3 = Math.floor(conversas*Math.random()*.5), bloqueios = Math.random()<.1 ? 1 : 0;
-  return {id:String(i), nome:`${i===2?'[TRÁFEGO]':'[MENSAGENS]'} Público ${String.fromCharCode(65+i)}`, ativa:i!==3, leads:conversas, conversas, m3, bloqueios, gasto:Math.random()*220+40};
-};
-const demoBase = ['F. SANTANA','FORTALEZA','MOSSORO','TERESINA','SALVADOR','CAMPINA GRANDE','CARUARU','JOAO PESSOA','NATAL','RECIFE','RIBEIRAO PRETO','BRASILIA','PRAIA GRANDE','CAMPINAS','DOURADOS','MACEIO','PATOS']
-  .map(u => ({unidade:u, campanhas:Array.from({length:1+Math.floor(Math.random()*4)}, (_,i)=>demoCampanha(i))}));
-async function buscarDemo(){
-  demoBase.forEach(u => u.campanhas.forEach(c => {
-    if (Math.random() < .1) { c.leads += 1; c.conversas += 1; c.m3 += Math.random()<.3; c.gasto += Math.random()*15; }
-  }));
-  const somar = (u,campo) => u.campanhas.reduce((s,c)=>s+c[campo],0);
-  return {atualizadoEm:new Date().toISOString(), unidades: demoBase.map(u=>({
-    unidade:u.unidade, erro:null, campanhas:u.campanhas.map(c=>({...c})),
-    anuncios:u.campanhas.filter(c=>c.leads).map(c=>({id:u.unidade+c.id, nome:`Criativo ${c.nome.slice(-1)}`, leads:c.leads})),
-    leads:somar(u,'leads'), gasto:somar(u,'gasto'), conversas:somar(u,'conversas'), m3:somar(u,'m3'), bloqueios:somar(u,'bloqueios'),
-  }))};
-}
-
-// A CDN guarda a resposta por 8 s; a atualização manual fura esse cache.
-async function buscar(manual){
-  if (DEMO) return buscarDemo();
-  const url = DIA ? '/api/leads?data=' + DIA : '/api/leads' + (manual ? '?t=' + Math.floor(Date.now()/JANELA_MANUAL) : '');
-  const r = await fetch(url, {cache:'no-store'});
-  const j = await r.json();
-  if (!r.ok) throw new Error(j.erro || 'Erro ' + r.status);
-  return j;
-}
-
-// A Meta não identifica o lead: a origem é o anúncio cujo contador subiu desde a última leitura.
-function origemDoLead(u){
-  const subiram = (u.anuncios||[])
-    .map(a => ({nome:a.nome, n:a.leads - (anterioresAd[a.id] || 0)}))
-    .filter(a => a.n > 0);
-  if (!subiram.length) return 'Anúncio não identificado';
-  return subiram.map(a => `Anúncio: ${a.nome}${subiram.length > 1 || a.n > 1 ? ` (+${a.n})` : ''}`).join('\n');
-}
-
-function momento(t){
-  const d = new Date(t), iso = isoLocal(d);
-  return iso === isoLocal(new Date()) ? hora(d) : `${dataCurta(iso)} ${hora(d).slice(0,5)}`;
-}
-
-function renderFeed(){
-  $('dica').hidden = true;
-  const lista = DIA ? eventos.filter(e => isoLocal(new Date(e.t)) === DIA) : eventos;
-  const paginas = Math.max(1, Math.ceil(lista.length / POR_PAGINA));
-  paginaFeed = Math.min(paginaFeed, paginas);
-  const inicio = (paginaFeed - 1) * POR_PAGINA;
-  $('feed').innerHTML = lista.length
-    ? lista.slice(inicio, inicio + POR_PAGINA).map(e => `<div class="ev" tabindex="0" data-dica="${esc(e.dica || 'Anúncio não identificado')}"><span><b>+${e.n}</b> ${e.n>1?'leads':'lead'} · ${esc(e.unidade)}</span><time>${momento(e.t)}</time></div>`).join('')
-    : `<div class="empty">${FEED_VAZIO}</div>`;
-  $('feedPag').hidden = paginas < 2;
-  const numero = p => `<button data-p="${p}" class="${p===paginaFeed?'on':''}" ${p===paginaFeed?'aria-current="page"':''}>${p}</button>`;
-  $('feedPag').innerHTML = `<button data-p="${paginaFeed-1}" aria-label="Página anterior" ${paginaFeed===1?'disabled':''}>‹</button>
-    ${paginasVisiveis(paginaFeed, paginas).map(p => p === '…' ? '<span>…</span>' : numero(p)).join('')}
-    <button data-p="${paginaFeed+1}" aria-label="Próxima página" ${paginaFeed===paginas?'disabled':''}>›</button>`;
-}
-
-// Quatro páginas em volta da atual, reticências e a última: 1 2 3 4 … 9.
-function paginasVisiveis(atual, total){
-  if (total <= 5) return Array.from({length:total}, (_,i) => i+1);
-  const inicio = Math.min(Math.max(1, atual-1), total-4);
-  const janela = [0,1,2,3].map(i => inicio+i);
-  return inicio+3 < total-1 ? [...janela, '…', total] : [...janela, total];
-}
-$('feedPag').onclick = e => {
-  const botao = e.target.closest('button');
-  if (botao) { paginaFeed = Number(botao.dataset.p); renderFeed(); }
-};
-
-function mostrarDica(e){
-  const ev = e.target.closest('.ev[data-dica]');
-  if (!ev) return;
-  const dica = $('dica'), r = ev.getBoundingClientRect(), aoLado = r.left > 280;
-  dica.textContent = ev.dataset.dica;
-  dica.hidden = false;
-  dica.style.top = `${aoLado ? r.top : r.bottom + 4}px`;
-  dica.style.left = aoLado ? 'auto' : `${r.left}px`;
-  dica.style.right = aoLado ? `${innerWidth - r.left + 8}px` : 'auto';
-}
-const esconderDica = () => { $('dica').hidden = true; };
-$('feed').addEventListener('mouseover', mostrarDica);
-$('feed').addEventListener('focusin', mostrarDica);
-$('feed').addEventListener('mouseout', esconderDica);
-$('feed').addEventListener('focusout', esconderDica);
-
-// Abas abertas ao mesmo tempo dividem o histórico: cada leitura parte do que está guardado,
-// para uma aba não apagar as chegadas da outra nem contar o mesmo lead duas vezes.
-function sincronizarGuardado(){
-  if (DEMO || DIA) return;
-  eventos = lerGuardado(CHAVE_EVENTOS, eventos);
-  const base = lerGuardado(CHAVE_BASE, null);
-  if (base?.dia === isoLocal(new Date())) { anterior = base.leads; anterioresAd = base.ads; }
-}
-addEventListener('storage', e => {
-  if (e.key === CHAVE_EVENTOS && !DEMO) { eventos = lerGuardado(CHAVE_EVENTOS, eventos); renderFeed(); }
-});
-
-function render(d){
-  sincronizarGuardado();
-  const us = d.unidades;
-  const ok = us.filter(u => u.leads != null);
-  const total = ok.reduce((s,u)=>s+u.leads,0);
-  const gasto = ok.reduce((s,u)=>s+(u.gasto||0),0);
-  const conversas = ok.reduce((s,u)=>s+(u.conversas||0),0);
-  const m3 = ok.reduce((s,u)=>s+(u.m3||0),0);
-  const bloqueios = ok.reduce((s,u)=>s+(u.bloqueios||0),0);
-  const max = Math.max(1, ...ok.map(u=>u.leads));
-  campanhas = ok.flatMap(u => (u.campanhas||[]).map(c => ({...c, unidade:u.unidade})));
-
-  const novos = {};
-  if (anterior) for (const u of ok) {
-    const diff = u.leads - (anterior[u.unidade] ?? u.leads);
-    if (diff > 0) {
-      novos[u.unidade] = diff;
-      const dica = origemDoLead(u);
-      eventos.unshift({unidade:u.unidade, n:diff, t:Date.now(), dica});
-      registrar('lead', `+${diff} ${diff>1?'leads':'lead'} em ${u.unidade} · ${dica.replace(/\n/g, ', ')}`);
-    }
-  }
-  eventos = eventos.slice(0, MAX_EVENTOS);
-  anterioresAd = Object.fromEntries(ok.flatMap(u => (u.anuncios||[]).map(a => [a.id, a.leads])));
-
-  for (const u of us) {
-    const erro = u.erro || u.erroStatus;
-    if (erro && errosAtivos[u.unidade] !== erro) {
-      errosAtivos[u.unidade] = erro;
-      registrar('erro', `${u.unidade}: ${erro}`);
-    } else if (!erro && errosAtivos[u.unidade]) {
-      delete errosAtivos[u.unidade];
-      registrar('info', `${u.unidade} voltou a responder`);
-    }
-  }
-
-  const prevTotal = anterior ? Object.values(anterior).reduce((a,b)=>a+b,0) : null;
-  $('total').textContent = total.toLocaleString('pt-BR');
-  if (prevTotal != null && total > prevTotal) $('totalS').textContent = `+${total-prevTotal} na última atualização`;
-  $('gasto').textContent = brl(gasto);
-  $('cpl').textContent = total ? brl(gasto/total) : '–';
-  $('unid').textContent = `${ok.length} de ${us.length} unidades · ${campanhas.length} campanhas`;
-  $('taxa').textContent = pct(razao(m3, conversas));
-  $('conv').textContent = `${m3.toLocaleString('pt-BR')} de ${conversas.toLocaleString('pt-BR')} conversas · ${bloqueios} ${bloqueios===1?'bloqueio':'bloqueios'}`;
-
-  const ordenadas = [...us].sort((a,b)=>(b.leads??-1)-(a.leads??-1));
-  $('grid').innerHTML = ordenadas.map((u,i) => {
-    if (u.leads == null) return `<div class="card err"><div class="nm">${esc(u.unidade)}</div><div class="n">Erro</div><div class="meta"><span title="${esc(u.erro)}">${esc((u.erro||'').slice(0,40))}</span></div></div>`;
-    const cpl = u.leads ? brl(u.gasto/u.leads) : '–';
-    const nCamp = (u.campanhas||[]).filter(campanhaExibida).length;
-    return `<div class="card ${novos[u.unidade]?'flash':''} ${i===0?'lead1':''}" data-u="${esc(u.unidade)}">
-      <div class="rank">${i===0?'★ ':''}#${i+1}</div>
-      <div class="nm">${esc(u.unidade)}</div>
-      <div class="n">${u.leads}</div>
-      <div class="meta"><span>${brl(u.gasto)}</span><span>CPL ${cpl}</span></div>
-      <div class="meta"><span>${contarCampanhas(nCamp)}</span></div>
-      <div class="bar"><i style="width:${(u.leads/max*100).toFixed(1)}%"></i></div>
-      ${novos[u.unidade]?`<span class="plus">+${novos[u.unidade]}</span>`:''}
-    </div>`;
-  }).join('');
-  setTimeout(()=>document.querySelectorAll('.card.flash').forEach(c=>c.classList.remove('flash')), 2500);
-
-  if (Object.keys(novos).length) { guardar(CHAVE_EVENTOS, eventos); renderFeed(); }
-
-  renderCampanhas();
-  anterior = Object.fromEntries(ok.map(u=>[u.unidade,u.leads]));
-  if (!DIA) guardar(CHAVE_BASE, {dia:isoLocal(new Date()), leads:anterior, ads:anterioresAd});
-}
-
-// ---- tabelas ordenadas pelo título da coluna ----
-function tabelaOrdenavel(idCab, idCorpo, colunas, inicial, vazio, celulas){
-  let ordem = inicial, dados = [];
-  $(idCab).innerHTML = `<tr>${colunas.map(c => `<th class="${c.txt?'esq':''}" data-k="${c.k}"><button class="ord" title="${c.dica || 'Ordenar'}">${c.t}<span class="seta"></span></button></th>`).join('')}</tr>`;
-
-  function comparar(a, b){
-    const x = a[ordem.k], y = b[ordem.k];
-    if (x == null || y == null) return (x == null) - (y == null);   // sem valor fica sempre no fim
-    return ordem.dir * (typeof x === 'string' ? x.localeCompare(y, 'pt-BR') : x - y);
-  }
-  function desenhar(){
-    document.querySelectorAll(`#${idCab} th[data-k]`).forEach(th => {
-      const ativa = th.dataset.k === ordem.k;
-      if (ativa) th.setAttribute('aria-sort', ordem.dir > 0 ? 'ascending' : 'descending'); else th.removeAttribute('aria-sort');
-      th.querySelector('.seta').textContent = ativa ? (ordem.dir > 0 ? ' ▲' : ' ▼') : '';
-    });
-    $(idCorpo).innerHTML = dados.length
-      ? [...dados].sort(comparar).map(l => `<tr>${celulas(l)}</tr>`).join('')
-      : `<tr><td class="esq" colspan="${colunas.length}"><div class="empty">${vazio}</div></td></tr>`;
-  }
-  $(idCab).onclick = e => {
-    const th = e.target.closest('.ord')?.closest('th');
-    if (!th) return;
-    const k = th.dataset.k;
-    ordem = ordem.k === k ? {k, dir:-ordem.dir} : {k, dir:colunas.find(c => c.k === k).txt ? 1 : -1};
-    desenhar();
-  };
-  return novos => { dados = novos; desenhar(); };
-}
-
-// ---- aba Campanhas: só campanhas ativas com a tag abaixo ----
-const TAG_CAMPANHA = '[MENSAGENS]';
-// Dia encerrado não tem status de campanha, então não dá para chamar de ativas.
-const contarCampanhas = n => `${n} ${n===1 ? 'campanha' : 'campanhas'}${DIA ? '' : (n===1 ? ' ativa' : ' ativas')}`;
-const campanhaExibida = c => c.ativa !== false && c.nome.toUpperCase().includes(TAG_CAMPANHA);
-const mostrarCampanhas = tabelaOrdenavel('campCab', 'campLinhas', [
-  {k:'nome', t:'Campanha', txt:true},
-  {k:'unidade', t:'Unidade', txt:true},
-  {k:'conversas', t:'Conversas'},
-  {k:'m3', t:'3+ msgs', dica:'Conversas com 3 ou mais mensagens do cliente'},
-  {k:'gasto', t:'Investimento'},
-  {k:'cpl', t:'CPL'},
-], {k:'conversas', dir:-1}, 'Nenhuma campanha encontrada.', c => `
-  <td class="esq nome">${esc(c.nome)}</td><td class="esq">${esc(c.unidade)}</td>
-  <td class="forte">${c.conversas}</td><td>${c.m3}</td>
-  <td>${brl(c.gasto)}</td><td>${brl(c.cpl)}</td>`);
-
-function renderCampanhas(){
-  const linhas = campanhas
-    .filter(campanhaExibida)
-    .map(c => ({...c, cpl: razao(c.gasto, c.leads)}));
-  $('campInfo').textContent = contarCampanhas(linhas.length);
-  mostrarCampanhas(linhas);
-}
-
-// ---- aba Estratégia: consulta mais pesada, só roda com a aba aberta ----
-const INTERVALO_ESTRATEGIA = 120000;
-const inteiro = v => v == null ? '–' : v.toLocaleString('pt-BR');
-const freq = v => v == null ? '–' : v.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
-const fracaoDoDia = () => { const a = new Date(); return DIA ? 1 : (a.getHours() + a.getMinutes()/60) / 24; };
-let fracaoDia = fracaoDoDia();
-let estCarregada = false;
-let buscandoEst = false;
-const errosEst = new Set();
-
-const medidor = v => v == null ? '' : `<div class="medidor"><i style="width:${Math.min(v*100,100).toFixed(1)}%"></i><b style="left:${(fracaoDia*100).toFixed(1)}%" title="Parte do dia que já passou"></b></div>`;
-
-const mostrarUnidades = tabelaOrdenavel('uniCab', 'uniLinhas', [
-  {k:'unidade', t:'Unidade', txt:true},
-  {k:'orcamento', t:'Orçamento diário', dica:'Campanhas ativas da unidade com conjuntos no período de veiculação hoje'},
-  {k:'consumido', t:'Consumido', dica:'Gasto de hoje nessas mesmas campanhas'},
-  {k:'pct', t:'% consumido', dica:'A marca branca mostra quanto do dia já passou'},
-  {k:'alcanceHoje', t:DIA ? 'Alcance do dia' : 'Alcance hoje', dica:'Todas as campanhas da unidade'},
-  {k:'freqHoje', t:DIA ? 'Freq. do dia' : 'Freq. hoje', dica:'Todas as campanhas da unidade'},
-  {k:'alcance7d', t:'Alcance 7 dias', dica:'Todas as campanhas da unidade'},
-  {k:'freq7d', t:'Freq. 7 dias', dica:'Todas as campanhas da unidade'},
-], {k:'pct', dir:-1}, 'Nenhuma unidade encontrada.', u => `
-  <td class="esq">${esc(u.unidade)}</td><td>${brl(u.orcamento)}</td><td>${brl(u.consumido)}</td>
-  <td class="forte">${pct(u.pct)}${medidor(u.pct)}</td>
-  <td>${inteiro(u.alcanceHoje)}</td><td>${freq(u.freqHoje)}</td>
-  <td>${inteiro(u.alcance7d)}</td><td>${freq(u.freq7d)}</td>`);
-
-const mostrarAnuncios = tabelaOrdenavel('adCab', 'adLinhas', [
-  {k:'nome', t:'Anúncio', txt:true},
-  {k:'unidade', t:'Unidade', txt:true},
-  {k:'conversas', t:'Conversas'},
-  {k:'m3', t:'3+ msgs'},
-  {k:'gasto', t:'Investimento'},
-  {k:'ctr', t:'CTR'},
-  {k:'custo', t:'Custo/conversa'},
-], {k:'conversas', dir:-1}, DIA ? 'Nenhum anúncio com entrega neste dia.' : 'Nenhum anúncio ativo com entrega hoje.', a => `
-  <td class="esq nome" title="${esc(a.campanha)}">${esc(a.nome)}</td><td class="esq">${esc(a.unidade)}</td>
-  <td class="forte">${a.conversas}</td><td>${a.m3}</td><td>${brl(a.gasto)}</td>
-  <td>${a.ctr == null ? '–' : freq(a.ctr) + '%'}</td><td>${brl(a.custo)}</td>`);
-
-function demoEstrategia(){
-  const unidades = demoBase.map(u => {
-    const orcamento = 200 + Math.floor(Math.random()*7)*50, alcanceHoje = 2000 + Math.floor(Math.random()*9000);
-    return {unidade:u.unidade, orcamento, consumido:orcamento*Math.random()*.9, semDiario:0, alcanceHoje,
-      freqHoje:1 + Math.random()*.4, alcance7d:alcanceHoje*4, freq7d:1.5 + Math.random()*2, erro:null};
-  });
-  const anuncios = demoBase.flatMap(u => u.campanhas.filter(c => c.ativa && c.nome.includes(TAG_CAMPANHA)).map(c => ({
-    id:u.unidade+c.id, nome:`Criativo ${c.id} · ${u.unidade}`, unidade:u.unidade, campanha:c.nome,
-    gasto:c.gasto, impressoes:Math.floor(c.gasto*90), ctr:.6 + Math.random()*2, conversas:c.conversas, m3:c.m3,
-  })));
-  return {unidades, anuncios};
-}
-
-async function buscarEstrategia(){
-  if (DEMO) return demoEstrategia();
-  const r = await fetch('/api/estrategia' + (DIA ? '?data=' + DIA : ''), {cache:'no-store'});
-  const j = await r.json();
-  if (!r.ok) throw new Error(j.erro || 'Erro ' + r.status);
-  return j;
-}
-
-function renderEstrategia(d){
-  fracaoDia = fracaoDoDia();
-  const somar = campo => d.unidades.reduce((s,u)=>s+(u[campo]||0),0);
-  const orcamento = somar('orcamento'), consumido = somar('consumido'), semDiario = somar('semDiario'), fora = somar('foraDoPeriodo');
-  const partes = [
-    `Orçamento do dia ${brl(orcamento)}`,
-    `consumido ${brl(consumido)} (${pct(razao(consumido, orcamento))})`,
-    DIA ? 'orçamento pela configuração atual' : `${pct(fracaoDia)} do dia já passou`,
-  ];
-  if (semDiario) partes.push(`${semDiario} ${semDiario===1?'campanha':'campanhas'} sem orçamento diário fora da conta`);
-  if (fora) partes.push(`${fora} ${fora===1?'conjunto':'conjuntos'} fora do período não ${fora===1?'conta':'contam'}`);
-  const semOrcamento = d.unidades.filter(u => u.orcamento == null);
-  if (semOrcamento.length) partes.push(`${semOrcamento.length} de ${d.unidades.length} unidades sem dados de orçamento agora`);
-  $('estInfo').textContent = semOrcamento.length === d.unidades.length
-    ? `Orçamento indisponível agora: ${semOrcamento[0].erro || 'sem resposta da Meta'}`
-    : partes.join(' · ');
-  mostrarUnidades(d.unidades.map(u => ({...u, pct:razao(u.consumido, u.orcamento)})));
-  mostrarAnuncios(d.anuncios.map(a => ({...a, custo:razao(a.gasto, a.conversas)})));
-  for (const u of d.unidades) {
-    const texto = u.erro && `Estratégia · ${u.unidade}: ${u.erro}`;
-    if (texto && !errosEst.has(texto)) { errosEst.add(texto); registrar('erro', texto); }
-  }
-}
-
-async function carregarEstrategia(){
-  if (abaAtual !== 'estrategia' || buscandoEst || document.hidden || (DIA && estCarregada)) return;
-  buscandoEst = true;
-  if (!estCarregada) $('estInfo').textContent = 'Carregando…';
-  try {
-    renderEstrategia(await buscarEstrategia());
-    estCarregada = true;
-  } catch (e) {
-    registrar('erro', 'Falha na aba Estratégia: ' + e.message);
-    $('estInfo').textContent = 'Erro ao buscar dados: ' + e.message;
-  } finally {
-    buscandoEst = false;
-  }
-}
-
-// ---- modal de pessoas redirecionadas pelos links rastreados ----
-const diasAtras = n => { const d = new Date((DIA || isoLocal(new Date())) + 'T12:00:00'); d.setDate(d.getDate() - n); return isoLocal(d); };
-const LINKS_AC = [{k:'patos', t:'/patos/'}, {k:'natal', t:'/natal/'}];
-const PERIODOS_AC = [
-  {k:'dia', t:DIA ? dataCurta(DIA) : 'Hoje', de:() => diasAtras(0)},
-  {k:'7', t:'7 dias', de:() => diasAtras(6)},
-  {k:'30', t:'30 dias', de:() => diasAtras(29)},
-  {k:'tudo', t:'Tudo', de:() => null},
-];
-let linkAc = 'patos';
-let periodoAc = 'dia';
-let pedidoAc = 0;
-const NOMES_UTM = ['utm_source','utm_medium','utm_campaign','utm_content','utm_term'];
-// Anúncio pelo nome; sem nome, pelo ID.
-const NIVEIS_AC = [['Campanha','campaign_name','campaign_id'], ['Conjunto','adset_name','adset_id'], ['Anúncio','ad_name','ad_id']];
-const rotuloCidade = x => x.cidade ? x.cidade + (x.uf ? ' - ' + x.uf : '') : 'Não identificada';
-const botoes = (lista, atual, attr) => lista.map(p => `<button data-${attr}="${p.k}" class="${p.k===atual?'on':''}" aria-pressed="${p.k===atual}">${p.t}</button>`).join('');
-
-function demoAcessos(){
-  const cidades = [{cidade:'Natal',uf:'RN'},{cidade:'Patos',uf:'PB'},{cidade:'Parnamirim',uf:'RN'}];
-  const lista = Array.from({length:30}, (_,i) => ({criado_em:new Date(Date.now()-i*17*6e4).toISOString(),
-    ...(i%2 ? {utm_source:'instagram', utm_medium:'stories', utm_campaign:'black_week', utm_content:'video_'+(i%3), campaign_name:'Black Week', adset_name:'Mulheres 25-45', ad_name:'Vídeo '+(i%3)} : {}), ...cidades[i%3]}));
-  const contar = (l, campos) => Object.values(l.reduce((m,x) => { const k = campos.map(c => x[c]).join('|'); if (!m[k]) m[k] = {...x, n:0}; m[k].n++; return m; }, {})).sort((a,b) => b.n-a.n);
-  return {total:lista.length, ultimos:lista, utms:contar(lista, NOMES_UTM), anuncios:contar(lista.filter(x => x.ad_name), ['ad_name']), cidades:contar(lista, ['cidade']),
-    horas:contar(lista.map(x => ({hora:new Date(x.criado_em).getHours()})), ['hora'])};
-}
-
-function renderAcessos(d){
-  const porHora = Array(24).fill(0);
-  d.horas.forEach(h => { porHora[h.hora] = h.n; });
-  const max = Math.max(1, ...porHora);
-  const cel = v => `<td class="esq">${esc(v || '–')}</td>`;
-  const num = n => `<td class="forte">${inteiro(n)}</td>`;
-  const tabela = (cab, linhas) => `<div class="tabela"><table><thead><tr>${cab.map(c => `<th class="${c==='Pessoas'?'':'esq'}">${c}</th>`).join('')}</tr></thead><tbody>${linhas.join('')}</tbody></table></div>`;
-  const anuncio = x => NIVEIS_AC.map(([, nome, id]) => cel(x[nome] || x[id]));
-  $('acCorpo').innerHTML = `<div class="kpi main"><div class="l">Pessoas redirecionadas</div><div class="v">${inteiro(d.total)}</div></div>` + (!d.total
-    ? '<div class="empty">Ninguém redirecionado neste período.</div>'
-    : `<h3 class="secao">Por hora</h3><div class="horas">${porHora.map((n,h) => `<div title="${h}h: ${n}">${n || ''}<i style="height:${(n/max*60).toFixed(1)}px"></i>${h}</div>`).join('')}</div>
-      <h3 class="secao">Por UTM</h3>${tabela([...NOMES_UTM, 'Pessoas'], d.utms.map(x => `<tr>${NOMES_UTM.map(k => cel(x[k])).join('')}${num(x.n)}</tr>`))}
-      ${d.anuncios.length ? `<h3 class="secao">Por anúncio</h3>${tabela([...NIVEIS_AC.map(n => n[0]), 'Pessoas'], d.anuncios.map(x => `<tr>${anuncio(x).join('')}${num(x.n)}</tr>`))}` : ''}
-      <h3 class="secao">Por cidade (aproximada)</h3>${tabela(['Cidade', 'Pessoas'], d.cidades.map(x => `<tr>${cel(rotuloCidade(x))}${num(x.n)}</tr>`))}
-      <h3 class="secao">Últimas 100</h3>${tabela(['Horário', 'Cidade', ...NOMES_UTM], d.ultimos.map(x => `<tr>${cel(dataHora(new Date(x.criado_em)))}${cel(rotuloCidade(x))}${NOMES_UTM.map(k => cel(x[k])).join('')}</tr>`))}`);
-}
-
-async function carregarAcessos(){
-  const pedido = ++pedidoAc;   // só vale a resposta do último filtro escolhido
-  $('acLinks').innerHTML = botoes(LINKS_AC, linkAc, 'l');
-  $('acFiltros').innerHTML = botoes(PERIODOS_AC, periodoAc, 'p');
-  $('acCorpo').innerHTML = '<div class="empty">Carregando…</div>';
-  try {
-    let d;
-    if (DEMO) d = demoAcessos();
-    else {
-      const de = PERIODOS_AC.find(p => p.k === periodoAc).de();
-      const q = new URLSearchParams({link:linkAc});
-      if (de) { q.set('de', de); q.set('ate', diasAtras(0)); }
-      const r = await fetch('/api/acessos?' + q, {cache:'no-store'});
-      d = await r.json();
-      if (!r.ok) throw new Error(d.erro || 'Erro ' + r.status);
-    }
-    if (pedido === pedidoAc) renderAcessos(d);
-  } catch (e) {
-    if (pedido === pedidoAc) $('acCorpo').innerHTML = `<div class="empty">${esc(e.message)}</div>`;
-  }
-}
-$('abrirAcessos').onclick = () => { $('acessos').showModal(); carregarAcessos(); };
-$('fecharAcessos').onclick = () => $('acessos').close();
-$('acAtualizar').onclick = carregarAcessos;
-$('acLinks').onclick = e => { const b = e.target.closest('button'); if (b) { linkAc = b.dataset.l; carregarAcessos(); } };
-$('acFiltros').onclick = e => { const b = e.target.closest('button'); if (b) { periodoAc = b.dataset.p; carregarAcessos(); } };
-
-// ---- calendário de dias encerrados e virada à meia-noite ----
-function renderCalendario(){
-  const agora = new Date();
-  const dias = Array.from({length:DIAS_CALENDARIO}, (_,i) => new Date(agora.getFullYear(), agora.getMonth(), agora.getDate() - (DIAS_CALENDARIO-1-i)));
-  $('calendario').innerHTML = dias.map((d,i) => {
-    const iso = isoLocal(d), eHoje = i === DIAS_CALENDARIO-1;
-    const semana = eHoje ? 'hoje' : d.toLocaleDateString('pt-BR',{weekday:'short'}).replace('.','');
-    const conteudo = `<small>${semana}</small>${iso.slice(8)}`;
-    if (!eHoje && iso < INICIO_HISTORICO) return `<span>${conteudo}</span>`;
-    const ativo = eHoje ? !DIA : iso === DIA;
-    const href = eHoje ? location.pathname + (DEMO ? '?demo' : '') : `?dia=${iso}${DEMO ? '&demo' : ''}`;
-    return `<a href="${href}" class="${ativo?'on':''}" title="${d.toLocaleDateString('pt-BR')}" ${ativo?'aria-current="date"':''}>${conteudo}</a>`;
-  }).join('');
-  $('calendario').scrollLeft = $('calendario').scrollWidth;   // no celular, começa pelo dia de hoje
-}
-
-function virarDia(){
-  registrar('info', `Dia ${dataCurta(isoLocal(new Date(Date.now() - 864e5)))} encerrado`);
-  anterior = null;
-  anterioresAd = {};
-  diaAnterior = new Date().toDateString();
-  $('totalS').innerHTML = '&nbsp;';
-  renderFeed();
-  renderCalendario();
-}
-
-function agendarVirada(){
-  const a = new Date();
-  const meiaNoite = new Date(a.getFullYear(), a.getMonth(), a.getDate()+1, 0, 0, 1);
-  setTimeout(() => { ciclo(true); agendarVirada(); }, meiaNoite - a);
-}
-
-async function ciclo(manual){
-  if (buscando) return;
-  if (document.hidden && !manual) { timer = setTimeout(ciclo, INTERVALO); return; }   // aba escondida não consulta
-  buscando = true;
-  clearTimeout(timer);
-  if (!DIA && new Date().toDateString() !== diaAnterior) virarDia();
-  $('atualizar').disabled = true;
-  const inicio = performance.now();
-  try {
-    const d = await buscar(manual);
-    render(d);
-    ultimoOk = new Date();
-    const ms = Math.round(performance.now() - inicio);
-    const nOk = d.unidades.filter(u => u.leads != null).length;
-    if (DIA) {
-      $('dot').classList.add('fim');
-      $('status').textContent = `Encerrado · resultado de ${dataCurta(DIA)} às 23:59:59`;
-    } else {
-      registrar(manual ? 'manual' : 'ok', `${nOk} de ${d.unidades.length} unidades · ${campanhas.length} campanhas · ${ms} ms`);
-      $('dot').classList.remove('off');
-      $('status').textContent = `Ao vivo · atualizado às ${hora(ultimoOk)}`;
-    }
-    $('banner').style.display = DEMO ? 'block' : 'none';
-  } catch (e) {
-    registrar('erro', 'Falha na atualização: ' + e.message);
-    $('dot').classList.add('off');
-    $('status').textContent = ultimoOk ? `Sem conexão · último dado às ${hora(ultimoOk)}` : 'Sem conexão';
-    $('banner').className = 'banner'; $('banner').style.display='block';
-    $('banner').textContent = 'Erro ao buscar dados: ' + e.message;
-  } finally {
-    buscando = false;
-    $('atualizar').disabled = false;
-    if (!DIA || !ultimoOk) timer = setTimeout(ciclo, INTERVALO);   // dia encerrado só repete se falhar
-  }
-}
-document.addEventListener('visibilitychange', () => { if (!document.hidden && (!DIA || !ultimoOk)) { ciclo(); carregarEstrategia(); } });
-$('atualizar').onclick = () => { ciclo(true); carregarEstrategia(); };
-if (DEMO) { $('banner').className='banner demo'; $('banner').textContent='Modo demonstração: números fictícios.'; }
-if (DIA) {
-  $('atualizar').hidden = true;
-  $('totalL').textContent = 'Leads do dia';
-  $('adTitulo').textContent = `Por anúncio · ${dataCurta(DIA)}`;
-} else {
-  agendarVirada();
-}
-renderCalendario();
-renderFeed();
-ciclo();
-carregarEstrategia();
-setInterval(carregarEstrategia, INTERVALO_ESTRATEGIA);
-</script>
+<script src="/painel.js"></script>
 </body>
 </html>

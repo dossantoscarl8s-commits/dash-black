@@ -1,0 +1,797 @@
+// Painel de leads e orçamento. Atualiza a cada 30 s, só com a aba do navegador visível.
+
+const INTERVALO = 30000;
+const INTERVALO_CONTROLE = 120000;
+const JANELA_MANUAL = 15000;   // cliques próximos no Atualizar dividem a mesma consulta
+const INICIO_HISTORICO = '2026-11-03';
+const MAX_DIAS = 100;          // mesmo limite de lib/datas.js
+const PARAMS = new URLSearchParams(location.search);
+const DEMO = PARAMS.has('demo');
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const icone = nome => `<svg class="ic" aria-hidden="true"><use href="#i-${nome}"/></svg>`;
+
+// ---- datas, sempre no horário de Brasília, como o servidor ----
+const FUSO = {timeZone:'America/Sao_Paulo'};
+const diaDe = t => new Date(t - 3*36e5).toISOString().slice(0,10);
+const hojeBR = () => diaDe(Date.now());
+const somarDias = (iso, n) => new Date(Date.parse(iso + 'T12:00:00Z') + n*864e5).toISOString().slice(0,10);
+const contarDias = (de, ate) => Math.round((Date.parse(ate) - Date.parse(de)) / 864e5) + 1;
+const dataCurta = iso => `${iso.slice(8)}/${iso.slice(5,7)}`;
+const faixa = (de, ate) => de === ate ? dataCurta(de) : `${dataCurta(de)} a ${dataCurta(ate)}`;
+const hora = t => new Date(t).toLocaleTimeString('pt-BR', FUSO);
+const dataHora = t => `${dataCurta(diaDe(+new Date(t)))} ${hora(t)}`;
+
+// ---- números ----
+const dinheiro = (v, casas) => v.toLocaleString('pt-BR', {style:'currency', currency:'BRL', minimumFractionDigits:casas, maximumFractionDigits:casas});
+const brl = v => v == null ? '–' : dinheiro(v, Math.abs(v) >= 1000 ? 0 : 2);
+const brlExato = v => v == null ? '–' : dinheiro(v, 2);
+const inteiro = v => v == null ? '–' : v.toLocaleString('pt-BR');
+const decimal = v => v == null ? '–' : v.toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2});
+const pct = (v, casas = 1) => v == null ? '–' : v.toLocaleString('pt-BR', {style:'percent', maximumFractionDigits:casas});
+const razao = (a, b) => b ? a/b : null;
+const plural = (n, um, varios) => `${inteiro(n)} ${n === 1 ? um : varios}`;
+const somar = (lista, campo) => lista.reduce((s, x) => s + (x[campo] || 0), 0);
+
+// ---- guardado neste navegador ----
+const CHAVE_LOGS = 'dash-leads-logs', CHAVE_EVENTOS = 'dash-leads-eventos', CHAVE_BASE = 'dash-leads-base';
+const MAX_LOGS = 300, MAX_EVENTOS = 2000;
+function lerGuardado(chave, padrao){ try { return JSON.parse(localStorage.getItem(chave)) ?? padrao; } catch(_) { return padrao; } }
+function guardar(chave, valor){ if (DEMO) return; try { localStorage.setItem(chave, JSON.stringify(valor)); } catch(_) {} }
+
+// ---- chamadas ao servidor ----
+async function api(caminho, params = {}, corpo){
+  if (DEMO) return demoRespostas[caminho](params, corpo);
+  const q = new URLSearchParams(params).toString();
+  const r = await fetch(`/api/${caminho}${q ? '?' + q : ''}`, corpo
+    ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(corpo)}
+    : {cache:'no-store'});
+  if (r.status === 401) { location.replace('/login.html' + location.hash); return new Promise(() => {}); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.erro || 'Erro ' + r.status);
+  return j;
+}
+// A CDN guarda a resposta por alguns segundos; a atualização manual fura esse cache.
+const semCache = manual => manual ? {t:Math.floor(Date.now()/JANELA_MANUAL)} : {};
+
+// ---- estado ----
+const leadsDe = new Map();      // 'de|ate' → resposta de /api/leads
+const errosLeads = new Map();   // 'de|ate' → mensagem
+let orcamentos = null;          // resposta de /api/orcamentos
+let erroOrcamentos = null;
+let ultimoOk = null;
+let falhou = false;
+
+// ---- período ----
+const ATALHOS = [
+  {k:'hoje', t:'Hoje', faixa:h => [h, h]},
+  {k:'ontem', t:'Ontem', faixa:h => [somarDias(h,-1), somarDias(h,-1)]},
+  {k:'7dias', t:'7 dias', faixa:h => [somarDias(h,-6), h]},
+  {k:'mes', t:'Este mês', faixa:h => [h.slice(0,8) + '01', h]},
+];
+const ehData = v => /^\d{4}-\d{2}-\d{2}$/.test(v || '') && !Number.isNaN(Date.parse(v));
+function periodoDaUrl(){
+  const k = PARAMS.get('periodo');
+  if (ATALHOS.some(a => a.k === k)) return {k};
+  const de = PARAMS.get('de') || PARAMS.get('dia'), ate = PARAMS.get('ate') || de;   // ?dia= é o link antigo
+  return ehData(de) && ehData(ate) && de <= ate && ate <= hojeBR() && contarDias(de, ate) <= MAX_DIAS ? {k:'outro', de, ate} : {k:'hoje'};
+}
+let periodo = periodoDaUrl();
+// Os atalhos são recalculados a cada uso, então continuam certos depois da meia-noite.
+function datas(){
+  const atalho = ATALHOS.find(a => a.k === periodo.k);
+  const [de, ate] = atalho ? atalho.faixa(hojeBR()) : [periodo.de, periodo.ate];
+  return {de, ate, chave:`${de}|${ate}`};
+}
+const chaveHoje = () => `${hojeBR()}|${hojeBR()}`;
+const vendoHoje = () => datas().chave === chaveHoje();
+
+function trocarPeriodo(novo){
+  periodo = novo;
+  const q = new URLSearchParams();
+  if (DEMO) q.set('demo', '');
+  if (novo.k === 'outro') { q.set('de', novo.de); q.set('ate', novo.ate); }
+  else if (novo.k !== 'hoje') q.set('periodo', novo.k);
+  history.replaceState(null, '', location.pathname + (q.size ? '?' + q : '') + location.hash);
+  mostrando = POR_VEZ;
+  fecharCalendario();
+  renderTudo();
+  const {de, ate, chave} = datas();
+  if (!leadsDe.has(chave) || ate === hojeBR()) buscarLeads(de, ate).then(() => renderPainel());
+  carregarControle();
+}
+
+function renderAtalhos(){
+  const {de, ate} = datas();
+  $('atalhos').innerHTML = ATALHOS.map(a => `<button data-k="${a.k}" class="${a.k===periodo.k?'on':''}" aria-pressed="${a.k===periodo.k}" title="${faixa(...a.faixa(hojeBR()))}">${a.t}</button>`).join('')
+    + `<button data-k="outro" class="${periodo.k==='outro'?'on':''}" aria-haspopup="dialog" aria-expanded="${!$('calendario').hidden}">${icone('calendario')}${periodo.k==='outro' ? faixa(de, ate) : 'Personalizado'}</button>`;
+}
+$('atalhos').onclick = e => {
+  const k = e.target.closest('button')?.dataset.k;
+  if (!k) return;
+  if (k !== 'outro') trocarPeriodo({k});
+  else if ($('calendario').hidden) abrirCalendario(); else fecharCalendario();
+};
+
+let calMes = null, calInicio = null;   // mês à mostra e primeira data já escolhida
+function abrirCalendario(){
+  calMes = datas().ate.slice(0,7);
+  calInicio = null;
+  $('calendario').hidden = false;
+  renderCalendario();
+  renderAtalhos();
+}
+function fecharCalendario(){ $('calendario').hidden = true; renderAtalhos(); }
+function mudarMes(n){
+  const [a, m] = calMes.split('-').map(Number);
+  calMes = new Date(Date.UTC(a, m-1+n, 1)).toISOString().slice(0,7);
+  renderCalendario();
+}
+function renderCalendario(){
+  const [a, m] = calMes.split('-').map(Number), hoje = hojeBR();
+  const vazios = new Date(Date.UTC(a, m-1, 1)).getUTCDay(), total = new Date(Date.UTC(a, m, 0)).getUTCDate();
+  const marcado = calInicio ? {de:calInicio, ate:calInicio} : datas();
+  const dias = Array.from({length:total}, (_, i) => `${calMes}-${String(i+1).padStart(2,'0')}`).map(d => {
+    const longe = calInicio && contarDias(...[calInicio, d].sort()) > MAX_DIAS;
+    const classe = d === marcado.de || d === marcado.ate ? 'ponta' : d > marcado.de && d < marcado.ate ? 'entre' : '';
+    return `<button data-d="${d}" class="${classe}" ${d < INICIO_HISTORICO || d > hoje || longe ? 'disabled' : ''}>${+d.slice(8)}</button>`;
+  });
+  $('calendario').innerHTML = `
+    <div class="cal-topo"><button class="so-icone" data-mes="-1" aria-label="Mês anterior" ${calMes <= INICIO_HISTORICO.slice(0,7)?'disabled':''}>‹</button>
+      <span>${new Date(Date.UTC(a, m-1, 15)).toLocaleDateString('pt-BR', {month:'long', year:'numeric', timeZone:'UTC'})}</span>
+      <button class="so-icone" data-mes="1" aria-label="Próximo mês" ${calMes >= hoje.slice(0,7)?'disabled':''}>›</button></div>
+    <div class="cal-dias">${['D','S','T','Q','Q','S','S'].map(d => `<small>${d}</small>`).join('')}${'<span></span>'.repeat(vazios)}${dias.join('')}</div>
+    <p class="info">${calInicio ? `Início em ${dataCurta(calInicio)}. Agora escolha o fim.` : 'Escolha a data de início.'}</p>`;
+}
+$('calendario').onclick = e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.mes) { mudarMes(Number(b.dataset.mes)); return; }
+  const d = b.dataset.d;
+  if (!calInicio) { calInicio = d; renderCalendario(); return; }
+  const [de, ate] = [calInicio, d].sort();
+  trocarPeriodo({k:'outro', de, ate});
+};
+// O clique redesenha o calendário, então vale o caminho do evento e não o alvo, que já saiu da página.
+document.addEventListener('click', e => { if (!$('calendario').hidden && !e.composedPath().includes($('periodo'))) fecharCalendario(); });
+
+// ---- abas ----
+const ABAS = ['painel','chegadas','controle','logs'];
+let abaAtual = 'painel';
+function abrirAba(nome){
+  if (nome === 'estrategia') nome = 'controle';   // link antigo
+  abaAtual = ABAS.includes(nome) ? nome : 'painel';
+  ABAS.forEach(a => { $('aba-'+a).hidden = a !== abaAtual; });
+  $('periodo').hidden = abaAtual === 'logs';
+  document.querySelectorAll('#tabs button').forEach(b => {
+    b.classList.toggle('on', b.dataset.aba === abaAtual);
+    b.setAttribute('aria-selected', b.dataset.aba === abaAtual);
+  });
+}
+$('tabs').onclick = e => { const b = e.target.closest('button'); if (b) location.hash = b.dataset.aba; };
+addEventListener('hashchange', () => { esconderDica(); abrirAba(location.hash.slice(1)); carregarControle(); });
+
+// ---- logs ----
+let filtroLog = 'todos';
+const ROTULOS = {ok:'Atualização', manual:'Manual', lead:'Lead', erro:'Erro', info:'Info'};
+let logs = lerGuardado(CHAVE_LOGS, []);
+// Atualizações seguidas e erros repetidos viram uma linha só, com contador.
+function registrar(tipo, texto){
+  const topo = logs[0];
+  if (topo && topo.tipo === tipo && (tipo === 'ok' || topo.texto === texto)) {
+    topo.t = Date.now(); topo.texto = texto; topo.vezes = (topo.vezes || 1) + 1;
+  } else {
+    logs.unshift({tipo, texto, t:Date.now()});
+  }
+  logs = logs.slice(0, MAX_LOGS);
+  guardar(CHAVE_LOGS, logs);
+  renderLogs();
+}
+function renderLogs(){
+  const passa = l => filtroLog === 'todos' || l.tipo === filtroLog || (filtroLog === 'ok' && l.tipo === 'manual');
+  const linhas = logs.filter(passa);
+  $('logLinhas').innerHTML = linhas.length
+    ? linhas.map(l => `<tr><td class="esq">${dataHora(l.t)}</td><td class="esq"><span class="tag ${l.tipo}">${ROTULOS[l.tipo]}</span></td><td class="msg">${esc(l.texto)}${l.vezes>1?` <span class="info">(${l.vezes}x)</span>`:''}</td></tr>`).join('')
+    : '<tr><td class="msg" colspan="3"><div class="empty">Nenhum registro.</div></td></tr>';
+  document.querySelectorAll('#filtros button').forEach(b => b.classList.toggle('on', b.dataset.f === filtroLog));
+}
+$('filtros').onclick = e => { const b = e.target.closest('button'); if (b) { filtroLog = b.dataset.f; renderLogs(); } };
+$('limpar').onclick = () => { logs = []; guardar(CHAVE_LOGS, logs); renderLogs(); };
+
+// ---- chegadas de leads ----
+// A Meta não avisa cada lead: a chegada é percebida quando o contador sobe entre duas leituras, e a
+// origem é o anúncio cujo contador subiu. O histórico fica guardado neste navegador.
+let eventos = DEMO ? [] : lerGuardado(CHAVE_EVENTOS, []);
+let base = null;               // última leitura: {dia, leads:{unidade:n}, ads:{id:n}}
+let novos = {};                // {unidade: n} da última leitura, para o destaque nos cards
+let filtroUnidade = '';
+const POR_VEZ = 60;
+let mostrando = POR_VEZ;
+
+function origens(u, quantos){
+  const lista = [];
+  for (const a of u.anuncios) {
+    for (let n = a.leads - (base.ads[a.id] || 0); n > 0 && lista.length < quantos; n--) {
+      lista.push({anuncio:a.nome, conjunto:a.conjunto, campanha:a.campanha});
+    }
+  }
+  while (lista.length < quantos) lista.push({});
+  return lista;
+}
+
+function processarChegadas(d){
+  // Abas abertas ao mesmo tempo dividem o histórico: cada leitura parte do que está guardado,
+  // para uma aba não apagar as chegadas da outra nem contar o mesmo lead duas vezes.
+  if (!DEMO) { eventos = lerGuardado(CHAVE_EVENTOS, eventos); base = lerGuardado(CHAVE_BASE, base); }
+  const hoje = hojeBR(), ok = d.unidades.filter(u => u.leads != null);
+  novos = {};
+  if (base?.dia === hoje) for (const u of ok) {
+    const n = u.leads - (base.leads[u.unidade] ?? u.leads);
+    if (n <= 0) continue;
+    novos[u.unidade] = n;
+    const t = Date.now();
+    for (const o of origens(u, n)) {
+      eventos.unshift({unidade:u.unidade, n:1, t, ...o});
+      registrar('lead', `${u.unidade} · ${o.anuncio ? `${o.anuncio} · ${o.campanha}` : 'anúncio não identificado'}`);
+    }
+  }
+  if (Object.keys(novos).length) {
+    eventos = eventos.slice(0, MAX_EVENTOS);
+    guardar(CHAVE_EVENTOS, eventos);
+  }
+  // Unidade que falhou nesta leitura mantém o último número conhecido do dia.
+  const antes = base?.dia === hoje ? base : {leads:{}, ads:{}};
+  base = {dia:hoje,
+    leads:{...antes.leads, ...Object.fromEntries(ok.map(u => [u.unidade, u.leads]))},
+    ads:{...antes.ads, ...Object.fromEntries(ok.flatMap(u => u.anuncios.map(a => [a.id, a.leads])))}};
+  guardar(CHAVE_BASE, base);
+}
+
+function renderChegadas(){
+  esconderDica();
+  const {de, ate} = datas();
+  const noPeriodo = eventos.filter(e => { const d = diaDe(e.t); return d >= de && d <= ate; });
+  const unidades = [...new Set(noPeriodo.map(e => e.unidade))].sort();
+  if (filtroUnidade && !unidades.includes(filtroUnidade)) unidades.push(filtroUnidade);
+  $('chegUnidade').innerHTML = ['', ...unidades].map(u => `<option value="${esc(u)}" ${u===filtroUnidade?'selected':''}>${esc(u || 'Todas')}</option>`).join('');
+  const lista = noPeriodo.filter(e => !filtroUnidade || e.unidade === filtroUnidade);
+  $('chegInfo').textContent = `${plural(somar(lista, 'n'), 'lead percebido', 'leads percebidos')} neste navegador · ${faixa(de, ate)}`;
+  if (!lista.length) {
+    $('chegLista').innerHTML = `<div class="vazio"><strong>Nenhuma chegada registrada neste período</strong><span>${vendoHoje() ? 'Os próximos leads aparecem aqui assim que a Meta contar.' : 'As chegadas só ficam registradas enquanto o painel está aberto.'}</span></div>`;
+    return;
+  }
+  let html = '', dia = '';
+  for (const e of lista.slice(0, mostrando)) {
+    const d = diaDe(e.t);
+    if (d !== dia) { html += `${dia ? '</ul>' : ''}<h2 class="dia-cheg">${d === hojeBR() ? 'Hoje' : dataCurta(d)}</h2><ul class="lista-cheg">`; dia = d; }
+    html += `<li class="lead"><span class="u">${icone('unidade')}${esc(e.unidade)}${e.n > 1 ? ` <em>+${e.n}</em>` : ''}</span>
+      <span class="h">${icone('hora')}<time>${hora(e.t)}</time></span>
+      <button data-i="${eventos.indexOf(e)}" class="${e.anuncio || e.dica ? '' : 'sem'}" aria-label="Origem do lead de ${esc(e.unidade)}">${icone('anuncio')}</button></li>`;
+  }
+  html += '</ul>';
+  if (lista.length > mostrando) html += `<button class="mais" id="chegMais">Mostrar mais ${Math.min(POR_VEZ, lista.length - mostrando)}</button>`;
+  $('chegLista').innerHTML = html;
+}
+$('chegUnidade').onchange = e => { filtroUnidade = e.target.value; mostrando = POR_VEZ; renderChegadas(); };
+
+// Balão com a origem do lead: abre ao passar o mouse, focar ou tocar no ícone.
+function mostrarDica(e){
+  const b = e.target.closest?.('button[data-i]');
+  const ev = b && eventos[b.dataset.i];
+  if (!ev) return;
+  const linha = (nome, rotulo, valor) => `<div>${icone(nome)}<span><span class="rot">${rotulo}</span>${esc(valor || 'Não informado')}</span></div>`;
+  const dica = $('dica');
+  // Chegadas antigas guardaram só o texto do anúncio.
+  dica.innerHTML = ev.anuncio
+    ? linha('anuncio', 'Anúncio', ev.anuncio) + linha('campanha', 'Campanha', ev.campanha) + linha('conjunto', 'Conjunto', ev.conjunto)
+    : linha('anuncio', 'Origem', ev.dica || 'A Meta não identificou o anúncio deste lead.');
+  dica.hidden = false;
+  const r = b.getBoundingClientRect(), w = dica.offsetWidth, h = dica.offsetHeight;
+  dica.style.left = `${Math.max(12, Math.min(r.right - w, innerWidth - w - 12))}px`;
+  dica.style.top = `${r.bottom + h + 12 > innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6}px`;
+}
+function esconderDica(){ $('dica').hidden = true; }
+$('chegLista').addEventListener('mouseover', mostrarDica);
+$('chegLista').addEventListener('focusin', mostrarDica);
+$('chegLista').addEventListener('click', e => {
+  if (e.target.closest('#chegMais')) { mostrando += POR_VEZ; renderChegadas(); } else mostrarDica(e);
+});
+$('chegLista').addEventListener('mouseout', e => {
+  const b = e.target.closest('button[data-i]');
+  if (b && !b.contains(e.relatedTarget)) esconderDica();
+});
+$('chegLista').addEventListener('focusout', esconderDica);
+addEventListener('scroll', esconderDica, {passive:true});
+addEventListener('keydown', e => { if (e.key === 'Escape') { esconderDica(); if (!$('calendario').hidden) fecharCalendario(); } });
+addEventListener('storage', e => {
+  if (e.key === CHAVE_EVENTOS && !DEMO) { eventos = lerGuardado(CHAVE_EVENTOS, eventos); renderChegadas(); }
+});
+
+// ---- painel ----
+const STATUS = {vermelho:'Vai estourar', laranja:'Acima do ritmo', verde:'No ritmo', azul:'Vai sobrar'};
+const STATUS_FIM = {vermelho:'Estourou', laranja:'Passou do previsto', verde:'Dentro do previsto', azul:'Sobrou'};
+const rotuloStatus = o => o.situacao === 'futuro' ? 'Ainda não começou' : o.situacao === 'encerrado' ? STATUS_FIM[o.status] : STATUS[o.status];
+const corStatus = o => `st-${o.situacao === 'futuro' ? 'neutro' : o.status}`;
+const esqueleto = (largura, altura) => `<span class="esq-c" style="width:${largura};height:${altura}px"></span>`;
+const barra = o => `<div class="barra"><i style="width:${Math.min(o.usado*100, 100).toFixed(1)}%"></i><b style="left:${(o.decorrido*100).toFixed(1)}%" title="Parte do período que já passou"></b></div>`;
+
+function renderKpis(d){
+  const kpi = (rotulo, valor, sub, classe = '', dica = '') => `<div class="kpi ${classe}" ${dica ? `title="${esc(dica)}"` : ''}><div class="l">${rotulo}</div><div class="v">${valor}</div><div class="s">${sub}</div></div>`;
+  if (!d) {
+    $('kpis').innerHTML = ['Leads','Gasto total','CPL','Qualificação','Campanhas ativas'].map((r, i) => kpi(r, esqueleto('70%', 30), esqueleto('90%', 12), i ? '' : 'main')).join('');
+    return;
+  }
+  const ok = d.unidades.filter(u => u.leads != null);
+  const conversas = somar(ok, 'conversas'), m3 = somar(ok, 'm3');
+  const chegaram = vendoHoje() ? Object.values(novos).reduce((a, b) => a + b, 0) : 0;
+  const ativas = (leadsDe.get(chaveHoje())?.unidades || []).filter(u => u.campanhasAtivas != null);
+  const {de, ate} = datas();
+  $('kpis').innerHTML = [
+    kpi(`Leads · ${vendoHoje() ? 'hoje' : faixa(de, ate)}`, inteiro(somar(ok, 'leads')), chegaram ? `+${chegaram} na última atualização` : `${ok.length} de ${d.unidades.length} unidades`, 'main'),
+    kpi('Gasto total', brl(somar(ok, 'gastoTotal')), `${brl(somar(ok, 'gastoMensagens'))} em mensagens`, '', 'Todas as campanhas das contas, inclusive Reconhecimento.'),
+    kpi('CPL', brl(razao(somar(ok, 'gastoMensagens'), somar(ok, 'leadsMensagens'))), 'só campanhas de mensagens', '', 'Gasto das campanhas [MENSAGENS] ÷ leads dessas campanhas.'),
+    kpi('Qualificação', pct(razao(m3, conversas)), `${inteiro(m3)} de ${inteiro(conversas)} conversas · ${plural(somar(ok, 'bloqueios'), 'bloqueio', 'bloqueios')}`, '', 'Conversas com 3 ou mais mensagens do cliente ÷ conversas iniciadas.'),
+    kpi('Campanhas ativas', ativas.length ? inteiro(somar(ativas, 'campanhasAtivas')) : '–', 'agora, em todas as contas'),
+  ].join('');
+}
+
+function blocoFinanceiro(unidade){
+  const o = orcamentos?.unidades.find(x => x.unidade === unidade);
+  if (!o) return `<div class="fin">${erroOrcamentos ? '<span class="info">Orçamento indisponível agora.</span>' : esqueleto('60%', 22) + esqueleto('100%', 6) + esqueleto('80%', 14)}</div>`;
+  const botao = texto => `<button class="definir" data-editar="${esc(unidade)}">${texto}</button>`;
+  if (!o.orcamento) return `<div class="fin">${botao('Definir orçamento')}</div>`;
+  const {valor, inicio, fim} = o.orcamento;
+  if (o.erro) return `<div class="fin"><span class="rot">Orçamento ${brlExato(valor)} · ${faixa(inicio, fim)}</span><span class="erro">${esc(o.erro)}</span></div>`;
+  const linha = (rotulo, v) => `<div><dt>${rotulo}</dt><dd>${v}</dd></div>`;
+  const encerrado = o.situacao === 'encerrado';
+  return `<div class="fin ${corStatus(o)}">
+    <div class="fin-topo"><span class="rot">Saldo · ${faixa(inicio, fim)}</span><span class="chip">${rotuloStatus(o)}</span></div>
+    <div class="saldo ${o.saldo < 0 ? 'neg' : ''}">${brlExato(o.saldo)} <small>de ${brlExato(valor)}</small></div>
+    <div>${barra(o)}<div class="barra-leg"><span><strong>${pct(o.usado, 0)}</strong> usado</span><span><strong>${pct(o.decorrido, 0)}</strong> do período</span></div></div>
+    <dl class="linhas">${linha('Gasto no período', brlExato(o.gasto))}
+      ${encerrado ? '' : linha('Teto por dia', `${brlExato(o.tetoDia)} <span class="rot">por ${plural(o.diasRestantes, 'dia', 'dias')}</span>`)}
+      ${encerrado ? '' : linha(`Projeção em ${dataCurta(fim)}`, `${brlExato(o.projecao)} <span class="rot">${pct(o.projecao/valor, 0)} do orçamento</span>`)}</dl>
+    ${encerrado ? botao('Período encerrado · definir novo') : ''}
+  </div>`;
+}
+
+function renderCards(d, destacar){
+  if (!d) {
+    $('grid').innerHTML = Array(12).fill(`<div class="card" aria-hidden="true">${esqueleto('50%', 16)}${esqueleto('35%', 34)}${esqueleto('100%', 14)}${esqueleto('100%', 14)}${esqueleto('100%', 70)}</div>`).join('');
+    return;
+  }
+  // Período encerrado fica até 1 h em cache; as campanhas ativas são sempre as de agora.
+  const ativas = new Map((leadsDe.get(chaveHoje()) || d).unidades.map(u => [u.unidade, u.campanhasAtivas]));
+  $('grid').innerHTML = [...d.unidades].sort((a, b) => (b.leads ?? -1) - (a.leads ?? -1)).map((u, i) => {
+    const topo = `<div class="card-topo"><h3>${esc(u.unidade)}</h3><span>${u.leads == null ? '' : (i ? '' : '★ ') + '#' + (i+1)}</span></div>`;
+    if (u.leads == null) return `<article class="card">${topo}<span class="erro">Não foi possível ler os leads: ${esc(u.erro)}</span>${blocoFinanceiro(u.unidade)}</article>`;
+    const novo = destacar && novos[u.unidade];
+    return `<article class="card ${novo ? 'flash' : ''} ${i ? '' : 'lead1'}">${topo}
+      <div class="card-leads"><div class="n">${inteiro(u.leads)}<small>${u.leads === 1 ? 'lead' : 'leads'}</small></div>
+        <div class="cpl" title="Só campanhas de mensagens"><span class="rot">CPL</span>${brl(razao(u.gastoMensagens, u.leadsMensagens))}</div></div>
+      <dl class="linhas"><div title="Todas as campanhas da conta, inclusive Reconhecimento"><dt>Gasto total</dt><dd>${brlExato(u.gastoTotal)}</dd></div>
+        <div title="Campanhas com status ativo na Meta agora"><dt>Campanhas ativas</dt><dd>${inteiro(ativas.get(u.unidade))}</dd></div></dl>
+      ${blocoFinanceiro(u.unidade)}
+      ${novo ? `<span class="plus">+${novo}</span>` : ''}</article>`;
+  }).join('');
+  if (destacar) setTimeout(() => document.querySelectorAll('.card.flash').forEach(c => c.classList.remove('flash')), 2500);
+}
+
+function renderOrcamento(){
+  const topo = `<div class="orc-topo"><h2>Saldo do orçamento</h2><button data-editar="" ${orcamentos ? '' : 'disabled'}>${icone('editar')}Editar</button></div>`;
+  if (!orcamentos) {
+    $('orc').innerHTML = topo + (erroOrcamentos
+      ? `<p class="info">Não foi possível calcular agora: ${esc(erroOrcamentos)}</p>`
+      : esqueleto('60%', 28) + Array(8).fill(`<div class="orc-lin">${esqueleto('100%', 30)}</div>`).join(''));
+    return;
+  }
+  // Quem corre mais risco de estourar vem primeiro; sem orçamento fica no fim.
+  const com = orcamentos.unidades.filter(u => u.orcamento && !u.erro).sort((a, b) => b.projecao/b.orcamento.valor - a.projecao/a.orcamento.valor);
+  const comErro = orcamentos.unidades.filter(u => u.orcamento && u.erro), sem = orcamentos.unidades.filter(u => !u.orcamento);
+  const total = com.reduce((s, u) => s + u.orcamento.valor, 0);
+  const linha = (u, classe, direita, baixo) => `<button class="orc-lin ${classe}" data-editar="${esc(u.unidade)}" title="Editar o orçamento"><div class="a"><span class="chip">${esc(u.unidade)}</span><span>${direita}</span></div>${baixo}</button>`;
+  $('orc').innerHTML = `${topo}
+    ${orcamentos.aviso ? `<p class="orc-aviso">${esc(orcamentos.aviso)}</p>` : ''}
+    ${com.length ? `<div class="orc-total">${brlExato(somar(com, 'saldo'))}</div><p class="info">de ${brlExato(total)} em ${plural(com.length, 'unidade', 'unidades')}</p>` : '<p class="info">Nenhuma unidade com orçamento definido.</p>'}
+    <div class="orc-lista">${com.map(u => linha(u, corStatus(u), `<span class="${u.saldo < 0 ? 'neg' : ''}">${brlExato(u.saldo)}</span>`,
+        `<div class="b"><span>${rotuloStatus(u)}</span><span>${faixa(u.orcamento.inicio, u.orcamento.fim)}</span></div>${barra(u)}`)).join('')}
+      ${comErro.map(u => linha(u, 'st-neutro', '–', `<div class="b"><span>${esc(u.erro)}</span></div>`)).join('')}
+      ${sem.map(u => linha(u, 'st-neutro', 'Definir', '')).join('')}</div>`;
+}
+
+function renderPainel(destacar = false){
+  const {chave} = datas(), d = leadsDe.get(chave), erro = errosLeads.get(chave);
+  if (!d && erro) {
+    $('kpis').innerHTML = '';
+    $('grid').innerHTML = `<div class="vazio"><strong>Não foi possível carregar este período</strong><span class="erro">${esc(erro)}</span><button id="tentar">Tentar de novo</button></div>`;
+    $('tentar').onclick = () => { errosLeads.delete(chave); renderPainel(); ciclo(true); };
+  } else {
+    renderKpis(d);
+    renderCards(d, destacar);
+  }
+  renderOrcamento();
+}
+function renderTudo(){ renderAtalhos(); renderPainel(); renderChegadas(); }
+
+// ---- edição dos orçamentos ----
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-editar]');
+  if (b && orcamentos) abrirEditor(b.dataset.editar);
+});
+// Aceita 2912,68 · 2.912,68 · 2912.68 · 2.912
+function lerValor(texto){
+  let t = texto.replace(/[R$\s]/g, '');
+  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+  return /^\d+(\.\d+)?$/.test(t) ? Math.round(Number(t)*100)/100 : NaN;
+}
+function abrirEditor(unidade){
+  const com = orcamentos.unidades.find(u => u.orcamento)?.orcamento;
+  $('edDe').value = com?.inicio || hojeBR();
+  $('edAte').value = com?.fim || '';
+  $('edErro').textContent = '';
+  $('edLinhas').innerHTML = orcamentos.unidades.map(({unidade:u, orcamento:o}) => `<div class="ed-lin" data-u="${esc(u)}"><strong>${esc(u)}</strong>
+    <label>Orçamento (R$) <input name="valor" inputmode="decimal" autocomplete="off" placeholder="Sem orçamento" value="${o ? decimal(o.valor) : ''}"></label>
+    <label>Início <input name="inicio" type="date" value="${o?.inicio || com?.inicio || ''}"></label>
+    <label>Fim <input name="fim" type="date" value="${o?.fim || com?.fim || ''}"></label></div>`).join('');
+  $('editor').showModal();
+  const alvo = unidade && [...$('edLinhas').children].find(l => l.dataset.u === unidade);
+  if (alvo) { alvo.scrollIntoView({block:'center'}); alvo.querySelector('input').select(); }
+}
+$('edAplicar').onclick = () => document.querySelectorAll('#edLinhas .ed-lin').forEach(l => {
+  if ($('edDe').value) l.querySelector('[name=inicio]').value = $('edDe').value;
+  if ($('edAte').value) l.querySelector('[name=fim]').value = $('edAte').value;
+});
+$('edCancelar').onclick = () => $('editor').close();
+$('edForm').onsubmit = async e => {
+  e.preventDefault();
+  const mudancas = [];
+  let ruim = null;
+  for (const l of $('edLinhas').children) {
+    const unidade = l.dataset.u, atual = orcamentos.unidades.find(u => u.unidade === unidade)?.orcamento;
+    const [texto, inicio, fim] = ['valor','inicio','fim'].map(n => l.querySelector(`[name=${n}]`).value.trim());
+    const valor = lerValor(texto);
+    const erro = texto && (!(valor > 0) ? 'valor inválido' : !inicio || !fim ? 'informe início e fim' : fim < inicio ? 'o fim vem antes do início' : '');
+    l.classList.toggle('ruim', Boolean(erro));
+    if (erro) { ruim ??= {l, texto:`${unidade}: ${erro}.`}; continue; }
+    if (!texto) { if (atual) mudancas.push({unidade, valor:null}); continue; }
+    if (!atual || atual.valor !== valor || atual.inicio !== inicio || atual.fim !== fim) mudancas.push({unidade, valor, inicio, fim});
+  }
+  $('edErro').textContent = ruim?.texto || '';
+  if (ruim) { ruim.l.scrollIntoView({block:'center'}); return; }
+  if (!mudancas.length) { $('editor').close(); return; }
+  $('edSalvar').disabled = true;
+  $('edSalvar').textContent = 'Salvando…';
+  try {
+    await api('orcamentos', {}, {orcamentos:mudancas});
+    registrar('info', `Orçamento salvo: ${mudancas.map(m => m.unidade).join(', ')}`);
+    $('editor').close();
+    avisar(`Orçamento salvo em ${plural(mudancas.length, 'unidade', 'unidades')}.`, 'ok');
+    await buscarOrcamentos({t:Date.now()});   // sem dividir a consulta com ninguém: tem que vir o valor novo
+    renderPainel();
+  } catch (erro) {
+    $('edErro').textContent = erro.message;
+  } finally {
+    $('edSalvar').disabled = false;
+    $('edSalvar').textContent = 'Salvar';
+  }
+};
+
+// ---- tabelas ordenadas pelo título da coluna ----
+function tabelaOrdenavel(idCab, idCorpo, colunas, inicial, vazio, celulas){
+  let ordem = inicial, dados = [];
+  $(idCab).innerHTML = `<tr>${colunas.map(c => `<th class="${c.txt?'esq':''}" data-k="${c.k}"><button class="ord" title="${c.dica || 'Ordenar'}"><span class="tit">${c.t}</span><span class="seta"></span></button></th>`).join('')}</tr>`;
+
+  function comparar(a, b){
+    const x = a[ordem.k], y = b[ordem.k];
+    if (x == null || y == null) return (x == null) - (y == null);   // sem valor fica sempre no fim
+    return ordem.dir * (typeof x === 'string' ? x.localeCompare(y, 'pt-BR') : x - y);
+  }
+  function desenhar(){
+    document.querySelectorAll(`#${idCab} th[data-k]`).forEach(th => {
+      const ativa = th.dataset.k === ordem.k;
+      if (ativa) th.setAttribute('aria-sort', ordem.dir > 0 ? 'ascending' : 'descending'); else th.removeAttribute('aria-sort');
+      th.querySelector('.seta').textContent = ativa ? (ordem.dir > 0 ? '▲' : '▼') : '';
+    });
+    $(idCorpo).innerHTML = dados.length
+      ? [...dados].sort(comparar).map(l => `<tr>${celulas(l)}</tr>`).join('')
+      : `<tr><td class="esq" colspan="${colunas.length}"><div class="empty">${vazio}</div></td></tr>`;
+  }
+  $(idCab).onclick = e => {
+    const th = e.target.closest('.ord')?.closest('th');
+    if (!th) return;
+    const k = th.dataset.k;
+    ordem = ordem.k === k ? {k, dir:-ordem.dir} : {k, dir:colunas.find(c => c.k === k).txt ? 1 : -1};
+    desenhar();
+  };
+  return {
+    mostrar(novosDados){ dados = novosDados; desenhar(); },
+    titulo(k, texto){ document.querySelector(`#${idCab} th[data-k="${k}"] .tit`).textContent = texto; },
+    carregando(){ $(idCorpo).innerHTML = Array(6).fill(`<tr><td colspan="${colunas.length}">${esqueleto('100%', 18)}</td></tr>`).join(''); },
+  };
+}
+
+// ---- aba Controle Orçamento: consulta mais pesada, só roda com a aba aberta ----
+// Mostra um dia de referência: o último do período escolhido no topo, e os 7 dias que terminam nele.
+let diaControle = null;        // dia já carregado na tela
+let pedidoControle = 0;
+let fracaoDia = 1;
+const errosControle = new Set();
+
+const medidor = v => v == null ? '' : `<div class="medidor"><i style="width:${Math.min(v*100,100).toFixed(1)}%"></i><b style="left:${(fracaoDia*100).toFixed(1)}%" title="Parte do dia que já passou"></b></div>`;
+
+const tabUnidades = tabelaOrdenavel('uniCab', 'uniLinhas', [
+  {k:'unidade', t:'Unidade', txt:true},
+  {k:'orcamento', t:'Orçamento diário', dica:'Campanhas ativas da unidade com conjuntos no período de veiculação hoje'},
+  {k:'consumido', t:'Consumido', dica:'Gasto do dia nessas mesmas campanhas'},
+  {k:'pct', t:'% consumido', dica:'A marca branca mostra quanto do dia já passou'},
+  {k:'alcanceHoje', t:'Alcance Hoje', dica:'Todas as campanhas da unidade'},
+  {k:'leadsHoje', t:'Leads Hoje', dica:'Todas as campanhas da unidade'},
+  {k:'alcance7d', t:'Alcance 7 Dias', dica:'Últimos 7 dias, contando o dia de referência'},
+  {k:'leads7d', t:'Leads 7 Dias', dica:'Últimos 7 dias, contando o dia de referência'},
+], {k:'pct', dir:-1}, 'Nenhuma unidade encontrada.', u => `
+  <td class="esq">${esc(u.unidade)}</td><td>${brl(u.orcamento)}</td><td>${brl(u.consumido)}</td>
+  <td class="forte">${pct(u.pct)}${medidor(u.pct)}</td>
+  <td>${inteiro(u.alcanceHoje)}</td><td class="forte">${inteiro(u.leadsHoje)}</td>
+  <td>${inteiro(u.alcance7d)}</td><td class="forte">${inteiro(u.leads7d)}</td>`);
+
+const tabAnuncios = tabelaOrdenavel('adCab', 'adLinhas', [
+  {k:'nome', t:'Anúncio', txt:true},
+  {k:'unidade', t:'Unidade', txt:true},
+  {k:'conversas', t:'Conversas'},
+  {k:'m3', t:'3+ msgs', dica:'Conversas com 3 ou mais mensagens do cliente'},
+  {k:'gasto', t:'Investimento'},
+  {k:'ctr', t:'CTR'},
+  {k:'custo', t:'Custo/conversa'},
+], {k:'conversas', dir:-1}, 'Nenhum anúncio de mensagens com entrega neste dia.', a => `
+  <td class="esq nome" title="${esc(a.campanha)}">${esc(a.nome)}</td><td class="esq">${esc(a.unidade)}</td>
+  <td class="forte">${a.conversas}</td><td>${a.m3}</td><td>${brl(a.gasto)}</td>
+  <td>${a.ctr == null ? '–' : decimal(a.ctr) + '%'}</td><td>${brl(a.custo)}</td>`);
+
+function renderControle(d, dia){
+  const encerrado = dia < hojeBR();
+  fracaoDia = encerrado ? 1 : ((Date.now() - 3*36e5) % 864e5) / 864e5;
+  tabUnidades.titulo('alcanceHoje', encerrado ? `Alcance ${dataCurta(dia)}` : 'Alcance Hoje');
+  tabUnidades.titulo('leadsHoje', encerrado ? `Leads ${dataCurta(dia)}` : 'Leads Hoje');
+  $('adTitulo').textContent = `Por anúncio · ${encerrado ? dataCurta(dia) : 'hoje'}`;
+
+  const orcamento = somar(d.unidades, 'orcamento'), consumido = somar(d.unidades, 'consumido'), semDiario = somar(d.unidades, 'semDiario'), fora = somar(d.unidades, 'foraDoPeriodo');
+  const partes = [
+    encerrado ? `Dia ${dataCurta(dia)}, encerrado` : 'Hoje',
+    `orçamento diário ${brl(orcamento)}`,
+    `consumido ${brl(consumido)} (${pct(razao(consumido, orcamento))})`,
+    encerrado ? 'orçamento pela configuração atual' : `${pct(fracaoDia)} do dia já passou`,
+  ];
+  if (semDiario) partes.push(`${plural(semDiario, 'campanha', 'campanhas')} sem orçamento diário fora da conta`);
+  if (fora) partes.push(`${plural(fora, 'conjunto', 'conjuntos')} fora do período não ${fora===1?'conta':'contam'}`);
+  const semDados = d.unidades.filter(u => u.orcamento == null);
+  if (semDados.length) partes.push(`${semDados.length} de ${d.unidades.length} unidades sem dados de orçamento agora`);
+  $('estInfo').textContent = semDados.length === d.unidades.length
+    ? `Orçamento indisponível agora: ${semDados[0].erro || 'sem resposta da Meta'}`
+    : partes.join(' · ');
+  tabUnidades.mostrar(d.unidades.map(u => ({...u, pct:razao(u.consumido, u.orcamento)})));
+  tabAnuncios.mostrar(d.anuncios.map(a => ({...a, custo:razao(a.gasto, a.conversas)})));
+  for (const u of d.unidades) {
+    const texto = u.erro && `Controle Orçamento · ${u.unidade}: ${u.erro}`;
+    if (texto && !errosControle.has(texto)) { errosControle.add(texto); registrar('erro', texto); }
+  }
+}
+
+async function carregarControle(){
+  const dia = datas().ate, encerrado = dia < hojeBR();
+  if (abaAtual !== 'controle' || document.hidden || (encerrado && diaControle === dia)) return;
+  const pedido = ++pedidoControle;   // só vale a resposta do último dia escolhido
+  if (diaControle !== dia) { $('estInfo').textContent = 'Carregando…'; tabUnidades.carregando(); tabAnuncios.carregando(); }
+  try {
+    const d = await api('estrategia', encerrado ? {data:dia} : {});
+    if (pedido !== pedidoControle) return;
+    renderControle(d, dia);
+    diaControle = dia;
+  } catch (e) {
+    if (pedido !== pedidoControle) return;
+    registrar('erro', 'Falha no Controle Orçamento: ' + e.message);
+    $('estInfo').textContent = 'Erro ao buscar dados: ' + e.message;
+    if (diaControle !== dia) { tabUnidades.mostrar([]); tabAnuncios.mostrar([]); }
+  }
+}
+
+// ---- janela de pessoas redirecionadas pelos links rastreados ----
+const diasAtras = n => somarDias(hojeBR(), -n);
+const LINKS_AC = [{k:'patos', t:'/patos/'}, {k:'natal', t:'/natal/'}];
+const PERIODOS_AC = [
+  {k:'dia', t:'Hoje', de:() => diasAtras(0)},
+  {k:'7', t:'7 dias', de:() => diasAtras(6)},
+  {k:'30', t:'30 dias', de:() => diasAtras(29)},
+  {k:'tudo', t:'Tudo', de:() => null},
+];
+let linkAc = 'patos', periodoAc = 'dia', pedidoAc = 0;
+const NOMES_UTM = ['utm_source','utm_medium','utm_campaign','utm_content','utm_term'];
+// Anúncio pelo nome; sem nome, pelo ID.
+const NIVEIS_AC = [['Campanha','campaign_name','campaign_id'], ['Conjunto','adset_name','adset_id'], ['Anúncio','ad_name','ad_id']];
+const rotuloCidade = x => x.cidade ? x.cidade + (x.uf ? ' - ' + x.uf : '') : 'Não identificada';
+const botoes = (lista, atual, attr) => lista.map(p => `<button data-${attr}="${p.k}" class="${p.k===atual?'on':''}" aria-pressed="${p.k===atual}">${p.t}</button>`).join('');
+
+function renderAcessos(d){
+  const porHora = Array(24).fill(0);
+  d.horas.forEach(h => { porHora[h.hora] = h.n; });
+  const max = Math.max(1, ...porHora);
+  const cel = v => `<td class="esq">${esc(v || '–')}</td>`;
+  const num = n => `<td class="forte">${inteiro(n)}</td>`;
+  const tabela = (cab, linhas) => `<div class="tabela"><table><thead><tr>${cab.map(c => `<th class="${c==='Pessoas'?'':'esq'}">${c}</th>`).join('')}</tr></thead><tbody>${linhas.join('')}</tbody></table></div>`;
+  const anuncio = x => NIVEIS_AC.map(([, nome, id]) => cel(x[nome] || x[id]));
+  $('acCorpo').innerHTML = `<div class="kpi main"><div class="l">Pessoas redirecionadas</div><div class="v">${inteiro(d.total)}</div></div>` + (!d.total
+    ? '<div class="empty">Ninguém redirecionado neste período.</div>'
+    : `<h3 class="secao">Por hora</h3><div class="horas">${porHora.map((n,h) => `<div title="${h}h: ${n}">${n || ''}<i style="height:${(n/max*60).toFixed(1)}px"></i>${h}</div>`).join('')}</div>
+      <h3 class="secao">Por UTM</h3>${tabela([...NOMES_UTM, 'Pessoas'], d.utms.map(x => `<tr>${NOMES_UTM.map(k => cel(x[k])).join('')}${num(x.n)}</tr>`))}
+      ${d.anuncios.length ? `<h3 class="secao">Por anúncio</h3>${tabela([...NIVEIS_AC.map(n => n[0]), 'Pessoas'], d.anuncios.map(x => `<tr>${anuncio(x).join('')}${num(x.n)}</tr>`))}` : ''}
+      <h3 class="secao">Por cidade (aproximada)</h3>${tabela(['Cidade', 'Pessoas'], d.cidades.map(x => `<tr>${cel(rotuloCidade(x))}${num(x.n)}</tr>`))}
+      <h3 class="secao">Últimas 100</h3>${tabela(['Horário', 'Cidade', ...NOMES_UTM], d.ultimos.map(x => `<tr>${cel(dataHora(x.criado_em))}${cel(rotuloCidade(x))}${NOMES_UTM.map(k => cel(x[k])).join('')}</tr>`))}`);
+}
+
+async function carregarAcessos(){
+  const pedido = ++pedidoAc;   // só vale a resposta do último filtro escolhido
+  $('acLinks').innerHTML = botoes(LINKS_AC, linkAc, 'l');
+  $('acFiltros').innerHTML = botoes(PERIODOS_AC, periodoAc, 'p');
+  $('acCorpo').innerHTML = esqueleto('100%', 80);
+  try {
+    const de = PERIODOS_AC.find(p => p.k === periodoAc).de();
+    const d = await api('acessos', {link:linkAc, ...(de ? {de, ate:diasAtras(0)} : {})});
+    if (pedido === pedidoAc) renderAcessos(d);
+  } catch (e) {
+    if (pedido === pedidoAc) $('acCorpo').innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+  }
+}
+$('abrirAcessos').onclick = () => { $('acessos').showModal(); carregarAcessos(); };
+$('fecharAcessos').onclick = () => $('acessos').close();
+$('acAtualizar').onclick = carregarAcessos;
+$('acLinks').onclick = e => { const b = e.target.closest('button'); if (b) { linkAc = b.dataset.l; carregarAcessos(); } };
+$('acFiltros').onclick = e => { const b = e.target.closest('button'); if (b) { periodoAc = b.dataset.p; carregarAcessos(); } };
+
+// ---- busca e ciclo de atualização ----
+async function buscarLeads(de, ate, extra = {}){
+  const chave = `${de}|${ate}`, ehHoje = chave === chaveHoje();
+  try {
+    const d = await api('leads', {...(ehHoje ? {} : {de, ate}), ...extra});
+    leadsDe.set(chave, d);
+    errosLeads.delete(chave);
+    if (ehHoje) processarChegadas(d);
+    return d;
+  } catch (e) {
+    errosLeads.set(chave, e.message);
+    return null;
+  }
+}
+async function buscarOrcamentos(extra = {}){
+  try {
+    orcamentos = await api('orcamentos', extra);
+    erroOrcamentos = null;
+  } catch (e) {
+    erroOrcamentos = e.message;
+    registrar('erro', 'Falha nos orçamentos: ' + e.message);
+  }
+}
+
+const errosUnidade = {};   // {unidade: mensagem}
+function registrarErros(unidades){
+  for (const u of unidades) {
+    const erro = u.erro || u.erroStatus;
+    if (erro && errosUnidade[u.unidade] !== erro) registrar('erro', `${u.unidade}: ${erro}`);
+    else if (!erro && errosUnidade[u.unidade]) registrar('info', `${u.unidade} voltou a responder`);
+    errosUnidade[u.unidade] = erro;
+  }
+}
+
+let apagarAviso = null;
+function avisar(texto, tipo = ''){
+  clearTimeout(apagarAviso);
+  const padrao = DEMO ? 'Modo demonstração: números fictícios.' : '';
+  $('banner').className = `banner ${texto ? tipo : 'demo'}`;
+  $('banner').textContent = texto || padrao;
+  $('banner').hidden = !(texto || padrao);
+  if (tipo === 'ok') apagarAviso = setTimeout(avisar, 5000, '');
+}
+
+// "Atualizado há X s", sempre andando.
+function renderStatus(){
+  $('dot').className = 'dot ' + (falhou ? 'off' : ultimoOk ? 'on' : '');
+  if (!ultimoOk) { $('status').textContent = falhou ? 'Sem conexão' : 'Conectando…'; return; }
+  const s = Math.round((Date.now() - ultimoOk) / 1000);
+  const ha = s < 3 ? 'agora' : s < 60 ? `há ${s} s` : s < 3600 ? `há ${Math.floor(s/60)} min` : `às ${hora(ultimoOk).slice(0,5)}`;
+  $('status').textContent = falhou ? `Sem conexão · último dado ${ha}` : `Atualizado ${ha}`;
+}
+setInterval(renderStatus, 1000);
+
+let buscando = false, timer = null, diaAberto = hojeBR();
+async function ciclo(manual){
+  if (buscando) return;
+  clearTimeout(timer);
+  if (document.hidden && !manual) { timer = setTimeout(ciclo, INTERVALO); return; }   // aba escondida não consulta
+  buscando = true;
+  $('atualizar').disabled = true;
+  const hoje = hojeBR();
+  if (hoje !== diaAberto) {
+    registrar('info', `Dia ${dataCurta(diaAberto)} encerrado`);
+    diaAberto = hoje;
+    leadsDe.clear();
+    renderTudo();
+  }
+  const inicio = performance.now(), {de, ate, chave} = datas(), extra = semCache(manual);
+  // Hoje é sempre consultado, para perceber as chegadas mesmo vendo outro período.
+  const [d] = await Promise.all([
+    buscarLeads(hoje, hoje, extra),
+    chave !== chaveHoje() && (ate === hoje || !leadsDe.has(chave)) ? buscarLeads(de, ate, extra) : null,
+    buscarOrcamentos(extra),
+  ]);
+  falhou = !d;
+  if (d) {
+    ultimoOk = Date.now();
+    registrarErros(d.unidades);
+    registrar(manual ? 'manual' : 'ok', `${d.unidades.filter(u => u.leads != null).length} de ${d.unidades.length} unidades · ${Math.round(performance.now() - inicio)} ms`);
+    if (!$('banner').classList.contains('ok')) avisar('');
+  } else {
+    const erro = errosLeads.get(`${hoje}|${hoje}`);
+    registrar('erro', 'Falha na atualização: ' + erro);
+    avisar('Erro ao buscar dados: ' + erro);
+  }
+  renderStatus();
+  renderPainel(Boolean(d) && vendoHoje());
+  if (d && Object.keys(novos).length) renderChegadas();
+  buscando = false;
+  $('atualizar').disabled = false;
+  timer = setTimeout(ciclo, INTERVALO);
+}
+function agendarVirada(){
+  const meiaNoite = Date.parse(somarDias(hojeBR(), 1) + 'T00:00:01-03:00');
+  setTimeout(() => { ciclo(true); agendarVirada(); }, meiaNoite - Date.now());
+}
+
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { ciclo(); carregarControle(); } });
+$('atualizar').onclick = () => { ciclo(true); carregarControle(); };
+$('sair').onclick = async () => { await fetch('/api/sair', {method:'POST'}).catch(() => {}); location.replace('/login.html'); };
+
+// ---- modo demonstração (?demo) ----
+const sorte = (min, max) => min + Math.random()*(max - min);
+const demoDados = !DEMO ? [] : ['F. SANTANA','FORTALEZA','MOSSORO','TERESINA','SALVADOR','CAMPINA GRANDE','CARUARU','JOAO PESSOA','NATAL','RECIFE','RIBEIRAO PRETO','BRASILIA','PRAIA GRANDE','CAMPINAS','DOURADOS','MACEIO','PATOS']
+  .map((unidade, i) => ({unidade, ativas:3 + i%4, gasto:sorte(80, 300), orcamento:i%5 ? {valor:3000 + i*90, inicio:hojeBR().slice(0,8) + '01', fim:somarDias(hojeBR(), 5)} : null, ritmo:sorte(.8, 1.25),
+    anuncios:Array.from({length:3}, (_, a) => ({id:`${i}-${a}`, nome:`Criativo ${a+1}`, conjunto:`Mulheres ${25+a*10}+`, campanha:`[MENSAGENS] Público ${'ABC'[a]}`, leads:Math.floor(sorte(0, 8))}))}));
+const demoRespostas = {
+  async leads({de, ate}){
+    if (!de) demoDados.forEach(u => u.anuncios.forEach(a => { if (Math.random() < .05) { a.leads++; u.gasto += sorte(5, 15); } }));
+    const dias = de ? contarDias(de, ate) : 1;
+    return {unidades:demoDados.map(u => {
+      const leads = somar(u.anuncios, 'leads')*dias, gasto = u.gasto*dias;
+      return {unidade:u.unidade, leads, leadsMensagens:leads, gastoMensagens:gasto*.9, gastoTotal:gasto, conversas:leads, m3:Math.round(leads*.3), bloqueios:0,
+        campanhasAtivas:u.ativas, anuncios:u.anuncios.map(a => ({...a})), erro:null};
+    })};
+  },
+  async orcamentos(_, corpo){
+    corpo?.orcamentos.forEach(o => { demoDados.find(u => u.unidade === o.unidade).orcamento = o.valor ? o : null; });
+    return {aviso:null, unidades:demoDados.map(({unidade, orcamento, ritmo}) => {
+      if (!orcamento) return {unidade, orcamento:null};
+      const total = contarDias(orcamento.inicio, orcamento.fim), diasRestantes = Math.max(1, contarDias(hojeBR(), orcamento.fim));
+      const decorrido = Math.max(0, 1 - diasRestantes/total), usado = decorrido*ritmo, saldo = orcamento.valor*(1 - usado);
+      return {unidade, orcamento, situacao:'corrente', gasto:orcamento.valor*usado, saldo, usado, decorrido, diasRestantes, tetoDia:saldo/diasRestantes, projecao:orcamento.valor*ritmo,
+        status:ritmo > 1.15 ? 'vermelho' : ritmo > 1.05 ? 'laranja' : ritmo >= .95 ? 'verde' : 'azul'};
+    })};
+  },
+  async estrategia(){
+    return {
+      unidades:demoDados.map(u => ({unidade:u.unidade, orcamento:300, consumido:sorte(50, 290), semDiario:0, alcanceHoje:Math.floor(sorte(2e3, 9e3)), leadsHoje:somar(u.anuncios, 'leads'), alcance7d:Math.floor(sorte(1e4, 4e4)), leads7d:somar(u.anuncios, 'leads')*7})),
+      anuncios:demoDados.flatMap(u => u.anuncios.map(a => ({...a, unidade:u.unidade, conversas:a.leads, m3:Math.round(a.leads*.3), gasto:u.gasto/3, ctr:sorte(.6, 2.6)}))),
+    };
+  },
+  async acessos(){
+    const ultimos = Array.from({length:30}, (_, i) => ({criado_em:new Date(Date.now() - i*17*6e4).toISOString(), utm_source:i%2 ? 'instagram' : null, cidade:['Natal','Patos'][i%2], uf:['RN','PB'][i%2]}));
+    return {total:30, ultimos, utms:[{utm_source:'instagram', n:15}, {n:15}], anuncios:[], cidades:[{cidade:'Natal', uf:'RN', n:15}, {cidade:'Patos', uf:'PB', n:15}], horas:[{hora:10, n:12}, {hora:14, n:18}]};
+  },
+};
+
+abrirAba(location.hash.slice(1));
+avisar('');
+renderLogs();
+renderTudo();
+agendarVirada();
+ciclo();
+carregarControle();
+setInterval(carregarControle, INTERVALO_CONTROLE);

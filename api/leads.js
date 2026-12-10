@@ -1,188 +1,99 @@
 // Rota serverless (Vercel): GET /api/leads
-// Busca os leads de hoje das contas de anúncio em UMA chamada (Graph API batch).
+// Leads, gasto total e campanhas ativas de cada conta, numa consulta em lote à Graph API.
+// Sem parâmetros traz hoje, por anúncio. Com ?de=AAAA-MM-DD&ate=AAAA-MM-DD, soma o período.
 // O token fica só no servidor, na variável de ambiente META_TOKEN.
 
 const CONTAS = require('../lib/contas');
-const { dataValida } = require('../lib/datas');
-
-const GRAPH_VERSION = process.env.META_API_VERSION || 'v24.0';
+const { hojeBrasil, periodoValido } = require('../lib/datas');
+const {
+  ehMensagens, contarLeads, valorAcao, campos, periodo, ATIVAS, consultarMeta, lerItem,
+  TIPO_CONVERSA, TIPO_MSG_3, TIPO_BLOQUEIO,
+} = require('../lib/meta');
+const { protegida } = require('../lib/sessao');
 
 // O status das campanhas muda pouco. Consultar a cada 5 min, e não a cada atualização, poupa o
-// limite de chamadas da Meta. Se a consulta falhar, vale o último status conhecido da conta.
+// limite de chamadas da Meta. Se a consulta falhar, vale o último total conhecido da conta.
 const VALIDADE_STATUS = 5 * 60 * 1000;
 let statusGuardado = null;   // {em, porConta: Map(adAccountId → {ativas} ou {erro})}
 
-// Dia encerrado: só aceita datas anteriores a hoje no horário de Brasília. O valor fica em cache
-// por 1 h porque a Meta ainda pode consolidar conversas depois da virada.
-const CACHE_DIA_ENCERRADO = 3600;
+// Período encerrado fica 1 h em cache, porque a Meta ainda pode consolidar conversas depois.
+const CACHE_ENCERRADO = 3600;
 
-// Tipos de ação contados como lead, em ordem de prioridade (o primeiro encontrado vence,
-// para não contar o mesmo lead duas vezes). Pode ser sobrescrito por LEAD_ACTION_TYPES.
-const LEAD_TYPES = (process.env.LEAD_ACTION_TYPES ||
-  'onsite_conversion.messaging_conversation_started_7d,lead,onsite_conversion.lead_grouped,leadgen_grouped,offsite_conversion.fb_pixel_lead')
-  .split(',').map(s => s.trim()).filter(Boolean);
+const consultaAtivas = id => `${id}/campaigns?effective_status=${ATIVAS}&fields=id&limit=500`;
 
-// Conversas iniciadas, quantas chegaram a 3 mensagens do cliente e quantas foram bloqueadas.
-const TIPO_CONVERSA = 'onsite_conversion.messaging_conversation_started_7d';
-const TIPO_MSG_3 = 'onsite_conversion.messaging_user_depth_3_message_send';
-const TIPO_BLOQUEIO = 'onsite_conversion.messaging_block';
-
-function contarLeads(actions) {
-  if (!Array.isArray(actions)) return 0;
-  for (const tipo of LEAD_TYPES) {
-    const a = actions.find(x => x.action_type === tipo);
-    if (a) return Number(a.value) || 0;
-  }
-  return 0;
-}
-
-function valorAcao(actions, tipo) {
-  if (!Array.isArray(actions)) return 0;
-  const a = actions.find(x => x.action_type === tipo);
-  return a ? Number(a.value) || 0 : 0;
-}
-
-// Ao vivo a consulta vem por anúncio, no mesmo número de chamadas, e aqui volta a ser por campanha.
-function agruparCampanhas(linhas) {
-  const porCampanha = new Map();
-  for (const row of linhas) {
-    const atual = resumirCampanha(row);
-    const soma = porCampanha.get(atual.id);
-    if (!soma) { porCampanha.set(atual.id, atual); continue; }
-    for (const campo of ['leads', 'gasto', 'conversas', 'm3', 'bloqueios']) soma[campo] += atual[campo];
-  }
-  return [...porCampanha.values()];
-}
-
-function resumirCampanha(row) {
-  return {
-    id: row.campaign_id,
-    nome: row.campaign_name || 'Sem nome',
-    leads: contarLeads(row.actions),
-    gasto: row.spend != null ? Number(row.spend) : 0,
-    conversas: valorAcao(row.actions, TIPO_CONVERSA),
-    m3: valorAcao(row.actions, TIPO_MSG_3),
-    bloqueios: valorAcao(row.actions, TIPO_BLOQUEIO),
+function guardarStatus(contas, itens, agora) {
+  const anterior = statusGuardado?.porConta;
+  statusGuardado = {
+    em: agora,
+    porConta: new Map(contas.map((c, i) => {
+      const { erro, data } = lerItem(itens[i]);
+      if (data) return [c.adAccountId, { ativas: data.length }];
+      const antigo = anterior?.get(c.adAccountId);
+      return [c.adAccountId, antigo?.ativas != null ? antigo : { ativas: null, erro }];
+    })),
   };
 }
 
-module.exports = async (req, res) => {
+function resumirUnidade(conta, resultados, total, status) {
+  const base = { unidade: conta.unidade, campanhasAtivas: status?.ativas ?? null, erroStatus: status?.erro || null };
+  if (resultados.erro) return { ...base, leads: null, gastoTotal: null, anuncios: [], erro: resultados.erro };
+
+  const linhas = resultados.data;
+  const somar = (lista, f) => lista.reduce((s, l) => s + f(l), 0);
+  const gasto = l => Number(l.spend) || 0;
+  const leads = l => contarLeads(l.actions);
+  const mensagens = linhas.filter(l => ehMensagens(l.campaign_name));
+  return {
+    ...base,
+    leads: somar(linhas, leads),
+    leadsMensagens: somar(mensagens, leads),
+    gastoMensagens: somar(mensagens, gasto),
+    // Total da conta inteira. Se só essa consulta falhar, a soma das campanhas dá o mesmo valor.
+    gastoTotal: total.data ? somar(total.data, gasto) : somar(linhas, gasto),
+    conversas: somar(linhas, l => valorAcao(l.actions, TIPO_CONVERSA)),
+    m3: somar(linhas, l => valorAcao(l.actions, TIPO_MSG_3)),
+    bloqueios: somar(linhas, l => valorAcao(l.actions, TIPO_BLOQUEIO)),
+    anuncios: linhas.filter(l => l.ad_id && leads(l) > 0).map(l => ({
+      id: l.ad_id, nome: l.ad_name || 'Sem nome', conjunto: l.adset_name || null, campanha: l.campaign_name || null, leads: leads(l),
+    })),
+    erro: null,
+  };
+}
+
+module.exports = protegida(async (req, res) => {
   const token = process.env.META_TOKEN;
-  if (!token) {
-    res.status(500).json({ erro: 'META_TOKEN não configurado no Vercel.' });
-    return;
-  }
+  if (!token) { res.status(500).json({ erro: 'META_TOKEN não configurado no Vercel.' }); return; }
+
+  const hoje = hojeBrasil();
+  const { de = hoje, ate = hoje } = req.query || {};
+  if (!periodoValido(de, ate)) { res.status(400).json({ erro: 'Período inválido.' }); return; }
 
   const contas = CONTAS.filter(c => c.enabled);
-  const data = req.query?.data || null;
-  if (data && !dataValida(data)) {
-    res.status(400).json({ erro: 'Data inválida.' });
-    return;
-  }
-
   const agora = Date.now();
-  const atualizarStatus = !data && !(statusGuardado && agora - statusGuardado.em < VALIDADE_STATUS);
-  const periodo = data
-    ? `time_range=${encodeURIComponent(JSON.stringify({ since: data, until: data }))}`
-    : 'date_preset=today';
+  const atualizarStatus = !(statusGuardado && agora - statusGuardado.em < VALIDADE_STATUS);
 
-  // Resultados do dia de cada conta e, quando vencido, o status. Os totais da unidade
-  // continuam somando tudo; o status só marca cada campanha com `ativa`.
-  const nivel = data ? 'level=campaign' : 'level=ad';
-  const camposAnuncio = data ? '' : 'ad_id,ad_name,';
-  const batch = [
-    ...contas.map(c => ({
-      method: 'GET',
-      relative_url: `${c.adAccountId}/insights?${nivel}&${periodo}&limit=500&fields=${camposAnuncio}campaign_id,campaign_name,actions,spend,account_currency`,
-    })),
-    ...(!atualizarStatus ? [] : contas.map(c => ({
-      method: 'GET',
-      relative_url: `${c.adAccountId}/campaigns?effective_status=${encodeURIComponent('["ACTIVE"]')}&fields=id&limit=500`,
-    }))),
-  ];
+  // Só hoje vem por anúncio, para identificar a origem de cada lead que chega.
+  const detalhe = de === hoje
+    ? `level=ad&fields=${campos('ad_id,ad_name,adset_name,campaign_name,actions,spend')}`
+    : `level=campaign&fields=${campos('campaign_name,actions,spend')}`;
 
   try {
-    const body = new URLSearchParams({
-      access_token: token,
-      include_headers: 'false',
-      batch: JSON.stringify(batch),
-    });
-    const r = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/`, { method: 'POST', body });
-    const json = await r.json();
+    const itens = await consultarMeta([
+      ...contas.map(c => `${c.adAccountId}/insights?${detalhe}&${periodo(de, ate)}&limit=500`),
+      ...contas.map(c => `${c.adAccountId}/insights?level=account&${periodo(de, ate)}&fields=spend`),
+      ...(atualizarStatus ? contas.map(c => consultaAtivas(c.adAccountId)) : []),
+    ], token);
+    const n = contas.length;
+    if (atualizarStatus) guardarStatus(contas, itens.slice(2 * n), agora);
 
-    if (!Array.isArray(json)) {
-      const msg = json?.error?.message || 'Resposta inesperada da Meta';
-      res.status(502).json({ erro: msg, codigo: json?.error?.code });
-      return;
-    }
-
-    const lerItem = item => {
-      try { return item && item.body ? JSON.parse(item.body) : null; } catch (_) { return null; }
-    };
-
-    if (atualizarStatus) {
-      const anterior = statusGuardado?.porConta;
-      statusGuardado = {
-        em: agora,
-        porConta: new Map(contas.map((c, i) => {
-          const item = json[contas.length + i];
-          const corpo = lerItem(item);
-          const novo = item?.code === 200 && Array.isArray(corpo?.data)
-            ? { ativas: new Set(corpo.data.map(x => x.id)) }
-            : { erro: corpo?.error?.message || 'Falha ao consultar o status das campanhas' };
-          return [c.adAccountId, novo.ativas ? novo : (anterior?.get(c.adAccountId)?.ativas ? anterior.get(c.adAccountId) : novo)];
-        })),
-      };
-    }
-
-    const unidades = contas.map((c, i) => {
-      const item = json[i];
-      const parsed = lerItem(item);
-      if (!item || item.code !== 200 || !parsed || parsed.error) {
-        return {
-          unidade: c.unidade,
-          adAccountId: c.adAccountId,
-          leads: null,
-          gasto: null,
-          campanhas: [],
-          erro: parsed?.error?.message || `Erro HTTP ${item?.code ?? '?'}`,
-        };
-      }
-      // Se o status falhar, `ativa` fica null e a campanha segue visível, com o erro nos logs.
-      // Dia encerrado não tem status: a Meta só informa o status de agora.
-      const { ativas, erro: erroStatus = null } = data ? {} : statusGuardado.porConta.get(c.adAccountId);
-
-      const linhas = parsed.data || [];
-      const campanhas = agruparCampanhas(linhas).map(x => ({
-        ...x,
-        ativa: ativas ? ativas.has(x.id) : null,
-      }));
-      const anuncios = linhas
-        .filter(row => row.ad_id)
-        .map(row => ({ id: row.ad_id, nome: row.ad_name || 'Sem nome', leads: contarLeads(row.actions) }))
-        .filter(a => a.leads > 0);
-      const somar = campo => campanhas.reduce((s, x) => s + x[campo], 0);
-      return {
-        unidade: c.unidade,
-        adAccountId: c.adAccountId,
-        leads: somar('leads'),
-        gasto: somar('gasto'),
-        conversas: somar('conversas'),
-        m3: somar('m3'),
-        bloqueios: somar('bloqueios'),
-        moeda: linhas[0]?.account_currency || 'BRL',
-        campanhas,
-        anuncios,
-        erro: null,
-        erroStatus,
-      };
-    });
+    const unidades = contas.map((c, i) =>
+      resumirUnidade(c, lerItem(itens[i]), lerItem(itens[n + i]), statusGuardado.porConta.get(c.adAccountId)));
 
     // Cache curto na CDN do Vercel: várias telas abertas dividem a mesma consulta à Meta.
-    const fechado = data && !unidades.some(u => u.erro);
-    res.setHeader('Cache-Control', fechado ? `s-maxage=${CACHE_DIA_ENCERRADO}` : 's-maxage=25, stale-while-revalidate=5');
+    const encerrado = ate < hoje && !unidades.some(u => u.erro);
+    res.setHeader('Cache-Control', encerrado ? `s-maxage=${CACHE_ENCERRADO}` : 's-maxage=25, stale-while-revalidate=5');
     res.status(200).json({ atualizadoEm: new Date().toISOString(), unidades });
   } catch (e) {
     res.status(502).json({ erro: 'Falha ao consultar a Meta: ' + e.message });
   }
-};
+});
