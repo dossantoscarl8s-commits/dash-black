@@ -76,27 +76,28 @@ input,select{background:var(--bg);color:var(--txt);border:1px solid var(--line2)
 .barra{position:relative;height:5px;background:var(--card2);border-radius:4px}
 .barra i{display:block;height:100%;max-width:100%;background:var(--st);border-radius:4px;transition:width .6s}
 .barra b{position:absolute;top:-3px;width:2px;height:11px;margin-left:-1px;background:var(--txt);border-radius:1px}
-.definir{min-height:0;padding:1px 10px;border-style:dashed;border-color:var(--line2);background:none;font-size:12px}
 .linhas{display:grid;gap:3px;font-size:13px}
 .linhas>div{display:flex;justify-content:space-between;gap:18px}
 .linhas dt{color:var(--mut)} .linhas dd{font-weight:600;text-align:right}
 .rot{display:block;font-size:12px;font-weight:400;color:var(--mut)}
 .linhas>.rot{font-weight:600;color:var(--txt);margin-bottom:2px}
-#paiTabela{border-radius:10px}
-#paiTabela th{padding:4px 12px}
-.uni td{padding:2px 12px;height:28px}
-.uni{cursor:pointer;transition:background .4s}
-.uni.flash{background:#10251a}
-@media (hover:hover){.uni:hover{background:var(--card2)}}
-.abrir{display:flex;align-items:center;gap:8px;background:none;border:0;padding:0;min-height:0;border-radius:3px}
-.abrir::before{content:"";width:6px;height:6px;border:solid var(--mut);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);transition:transform .15s}
-.abrir[aria-expanded=true]::before{transform:rotate(45deg)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:8px;align-items:start;grid-auto-flow:dense}
+/* aberto: linha própria logo abaixo da fileira, e os seguintes ocupam o lugar dele */
+.card:has([aria-expanded=true]){grid-column:1/-1;border-color:var(--line2)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;font-size:13px;transition:border-color .4s,background .4s}
+.card.flash{border-color:var(--acc);background:#10251a}
+@media (hover:hover){.card:hover{border-color:var(--line2)}}
+.card small{font-size:12px;color:var(--mut)}
+.rank{font-size:11px;font-weight:600;color:var(--mut)} .rank.campea{color:#facc15}
+.abrir{display:grid;align-content:start;justify-content:stretch;gap:3px;width:100%;min-height:87px;background:none;border:0;border-radius:10px;padding:6px 11px 7px;text-align:left;font-size:13px;font-weight:400}
 .abrir .chip{color:var(--txt);font-size:13px;font-weight:700} .abrir .chip::before{background:var(--st)}
-.situacao{color:var(--st);font-weight:600}
-.usado{display:flex;align-items:center;justify-content:flex-end;gap:10px} .usado .barra{width:clamp(60px,9vw,160px)} .usado span{min-width:34px}
-.det td{padding:0;border-top:0;text-align:left;white-space:normal}
-.detalhes{display:flex;flex-wrap:wrap;gap:14px 44px;align-items:flex-start;padding:8px 16px 14px 34px}
-.detalhes .linhas{flex:0 1 290px}
+.abrir .n{font-size:17px;font-weight:800;line-height:1.1}
+.par{display:flex;justify-content:space-between;align-items:baseline;gap:8px;white-space:nowrap}
+.uso{align-items:center;height:14px} .uso .barra{flex:1}
+.detalhes{display:grid;gap:10px;padding:9px 11px 11px;border-top:1px solid var(--line)}
+.detalhes[hidden]{display:none}
+.detalhes .linhas{font-size:12px} .detalhes .linhas>div{gap:6px}
+.detalhes button{min-height:32px;padding:4px 10px;font-size:12px}
 .aviso-uni{font-size:12px;color:#fde68a;margin-bottom:8px} .aviso-uni:empty{display:none}
 .neg{color:var(--vermelho)}
 
@@ -172,14 +173,21 @@ dialog td{white-space:normal;overflow-wrap:anywhere}
 .login button{min-height:44px;font-size:15px}
 .login .ed-erro:empty{display:none}
 
+@media (min-width:641px){
+  .card:has([aria-expanded=true]){display:flex;align-items:flex-start}
+  .card [aria-expanded=true]{flex:0 0 220px}
+  .detalhes{flex:1;display:flex;flex-wrap:wrap;align-items:flex-start;gap:12px 36px;border-top:0;border-left:1px solid var(--line);padding:9px 16px 11px}
+  .detalhes .linhas{flex:0 1 240px}
+}
 @media (max-width:1100px){
   .kpis{grid-template-columns:repeat(3,1fr)}
 }
 @media (max-width:640px){
   .wrap{padding:14px 14px 40px}
   .kpis{grid-template-columns:1fr 1fr;gap:8px}
-  .extra{display:none}
-  .uni td{height:40px} #paiTabela th,.uni td{padding-left:10px;padding-right:10px} #paiTabela th{white-space:normal} .detalhes{padding:6px 14px 14px;gap:14px} .detalhes .linhas{flex:1 1 100%}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px} .largo{display:none}
+  .card,.abrir,.abrir .chip{font-size:12px} .card small{font-size:11px} .abrir{padding:7px 9px} .abrir .par{gap:4px}
+  .barra-uni-r{flex-wrap:wrap} #ordem{width:100%}
   .barra-uni-r button{flex:1;padding:6px;font-size:13px}
   .barra-uni-r{width:100%;justify-content:space-between}
   .navegacao>*{width:100%}
