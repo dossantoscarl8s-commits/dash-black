@@ -3,7 +3,7 @@
 Página estática com rotas serverless no Vercel, sem framework nem dependências.
 
 ## Telas
-- **Painel**: leads, gasto total, CPL e campanhas ativas por unidade, com o controle do orçamento em cada card e o saldo de todas na lateral. Atualiza a cada 30 s, só com a aba visível.
+- **Painel**: todas as unidades em cards compactos ou em tabela ordenável, das mais críticas para as mais folgadas, com filtro por status. Os detalhes abrem ao parar o mouse ou tocar no card. Atualiza a cada 30 s, só com a aba visível.
 - **Chegadas**: os leads percebidos neste navegador, com anúncio, campanha e conjunto no balão do ícone.
 - **Controle Orçamento**: orçamento diário, alcance e leads por unidade e resultado por anúncio, no último dia do período escolhido.
 - **Logs**: atualizações e erros deste navegador.

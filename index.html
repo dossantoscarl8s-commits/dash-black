@@ -56,8 +56,15 @@
 
   <main id="aba-painel">
     <section class="kpis" id="kpis" aria-label="Resumo do período"></section>
-    <div class="main-grid">
-      <section class="grid" id="grid" aria-label="Unidades"></section>
+    <div class="barra-uni">
+      <div class="filtros" id="status-filtros" role="group" aria-label="Filtrar por status"></div>
+      <div class="barra-uni-r"><button data-editar=""><svg class="ic" aria-hidden="true"><use href="#i-editar"/></svg>Editar orçamentos</button><div class="atalhos" id="visao" role="group" aria-label="Visualização"></div></div>
+    </div>
+    <div class="main-grid" id="mainGrid">
+      <section aria-label="Unidades">
+        <div class="grid" id="grid"></div>
+        <div class="tabela" id="paiTabela" hidden><table><thead id="paiCab"></thead><tbody id="paiLinhas"></tbody></table></div>
+      </section>
       <aside class="orc" id="orc" aria-label="Saldo do orçamento"></aside>
     </div>
   </main>
