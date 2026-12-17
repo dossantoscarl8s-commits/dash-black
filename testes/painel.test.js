@@ -33,26 +33,23 @@ test('datas: recusa as que não existem', () => {
   assert.equal(ehData('2026-12-10'), true);
 });
 
-test('controle: pace do dia pelo orçamento diário das campanhas de mensagens', () => {
-  // Meio-dia, orçamento diário de 200: até agora o esperado é 100.
+test('controle: pace é o gasto de hoje sobre o orçamento diário das campanhas de mensagens', () => {
   const agora = Date.parse('2026-12-10T12:00:00-03:00');
   const orc = { valor: 3000, inicio: '2026-12-01', fim: '2026-12-15' };
-  const r = calcular(orc, 1050, { teto: 200, gastoHoje: 100 }, agora);
-  assert.deepEqual([r.esperadoHoje, r.pace, r.status], [100, 1, 'verde']);
-  assert.equal(calcular(orc, 1050, { teto: 200, gastoHoje: 120 }, agora).status, 'vermelho');
-  assert.equal(calcular(orc, 1050, { teto: 200, gastoHoje: 110 }, agora).status, 'laranja');
-  assert.equal(calcular(orc, 1050, { teto: 200, gastoHoje: 80 }, agora).status, 'azul');
+  const r = calcular(orc, 1050, { teto: 200, gastoHoje: 200 }, agora);
+  assert.deepEqual([r.pace, r.status], [1, 'verde']);
+  assert.equal(calcular(orc, 1050, { teto: 200, gastoHoje: 240 }, agora).status, 'vermelho');
+  assert.equal(calcular(orc, 1050, { teto: 200, gastoHoje: 220 }, agora).status, 'laranja');
+  assert.equal(calcular(orc, 1050, { teto: 200, gastoHoje: 100 }, agora).status, 'azul');   // a hora não entra
   // O período só dá o saldo: gasto da conta, dias restantes e quanto dá por dia.
   assert.deepEqual([r.saldo, r.diasRestantes, r.tetoDia], [1950, 6, 325]);
 });
 
-test('controle: sem orçamento diário não há status, e o período não muda o pace', () => {
+test('controle: sem orçamento diário não há status', () => {
   const agora = Date.parse('2026-12-10T12:00:00-03:00');
   assert.equal(calcular({ valor: 100, inicio: '2026-12-01', fim: '2026-12-15' }, 0, { teto: 0, gastoHoje: 0 }, agora).status, null);
-  const fim = calcular({ valor: 100, inicio: '2026-12-01', fim: '2026-12-05' }, 98, { teto: 200, gastoHoje: 100 }, agora);
+  const fim = calcular({ valor: 100, inicio: '2026-12-01', fim: '2026-12-05' }, 98, { teto: 200, gastoHoje: 200 }, agora);
   assert.deepEqual([fim.situacao, fim.tetoDia, fim.status], ['encerrado', null, 'verde']);
-  const futuro = calcular({ valor: 100, inicio: '2026-12-16', fim: '2026-12-31' }, 0, { teto: 200, gastoHoje: 100 }, agora);
-  assert.deepEqual([futuro.situacao, futuro.status], ['futuro', 'verde']);
 });
 
 test('controle: limites das cores', () => {

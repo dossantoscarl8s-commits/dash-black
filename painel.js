@@ -445,7 +445,7 @@ function detalhes(u){
       l('Orçamento', brlExato(o.orcamento.valor)) + l(`Gasto no período (${pct(o.usado, 0)})`, brlExato(o.gasto))
       + (o.situacao === 'encerrado' ? '' : l(`Pode gastar/dia (${plural(o.diasRestantes, 'dia', 'dias')})`, brlExato(o.tetoDia)))
       + l('Orçamento diário mensagens', brlExato(o.teto)) + l('Gasto hoje mensagens', brlExato(o.gastoHoje))
-      + l('Pace do dia', pct(o.pace, 0)));
+      + l('Pace do dia (gasto ÷ orçamento diário)', pct(o.pace, 0)));
   return `${orcamento}${resultados}${gastos}${o ? `<button data-editar="${esc(u.unidade)}">${icone('editar')}${o.orcamento ? 'Editar' : 'Definir'} orçamento</button>` : ''}`;
 }
 
@@ -613,7 +613,7 @@ function usoDoPeriodo(o){
 }
 const tabUnidades = tabelaOrdenavel('uniCab', 'uniLinhas', [
   {k:'unidade', t:'Unidade', txt:true},
-  {k:'usado', t:'Orçamento do período', txt:true, dica:'Barra: quanto do orçamento já foi gasto. Marca branca: quanto do período já passou. Cor: pace do dia das campanhas de mensagens (gasto de hoje ÷ orçamento diário proporcional às horas).'},
+  {k:'usado', t:'Orçamento do período', txt:true, dica:'Barra: quanto do orçamento já foi gasto. Marca branca: quanto do período já passou. Cor: pace do dia das campanhas de mensagens (gasto de hoje ÷ orçamento diário na Meta).'},
   {k:'consumido', t:'Gasto / orçamento do dia', dica:'Campanhas ativas da unidade com conjuntos no período de veiculação'},
   {k:'pct', t:'% do dia', dica:'Parte do orçamento diário já gasta'},
   {k:'alcanceHoje', t:'Alcance hoje', dica:'Todas as campanhas da unidade'},
