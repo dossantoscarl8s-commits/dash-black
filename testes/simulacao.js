@@ -54,7 +54,11 @@ function responderMeta(relativa) {
     const periodo = entre(since, until);
     const linhas = periodo.flatMap(([, l]) => l);
     const gasto = lista => lista.reduce((s, x) => s + x.gasto, 0).toFixed(2);
-    if (p.get('time_increment') && p.get('level') === 'campaign') {
+    if (p.get('breakdowns')) {
+      // Tudo na hora 00, só campanhas de mensagens (o filtro da consulta).
+      const msg = linhas.filter(x => x.campanha.toUpperCase().includes('[MENSAGENS]'));
+      data = msg.length ? [{ [p.get('breakdowns')]: '00:00:00 - 00:59:59', spend: gasto(msg) }] : [];
+    } else if (p.get('time_increment') && p.get('level') === 'campaign') {
       data = periodo.flatMap(([d, l]) => agrupar(l, 'campanha').map(x => ({ date_start: d, campaign_name: x.campanha, spend: x.gasto.toFixed(2), actions: acoes(x.leads) })));
     } else if (p.get('time_increment')) data = periodo.map(([d, l]) => ({ date_start: d, spend: gasto(l) }));
     else if (p.get('level') === 'account') data = linhas.length ? [{ spend: gasto(linhas), reach: String(linhas.length * 100) }] : [];

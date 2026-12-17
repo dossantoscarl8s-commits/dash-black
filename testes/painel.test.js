@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 
 Object.assign(process.env, { DASH_USER: '', DASH_PASSWORD: 'senha-de-teste', AUTH_SECRET: 'segredo-apenas-para-teste' });
 const { instalar, estado } = require('./simulacao');
-const { calcular, classificar } = require('../lib/controle');
+const { calcular, classificar, comFolga } = require('../lib/controle');
 const { ehData, hojeBrasil, diasAntes, somarDias } = require('../lib/datas');
 const { criarCookie, sessaoValida } = require('../lib/sessao');
 
@@ -33,26 +33,37 @@ test('datas: recusa as que não existem', () => {
   assert.equal(ehData('2026-12-10'), true);
 });
 
-test('controle: pace do dia pelo orçamento diário das campanhas de mensagens', () => {
-  // Meio-dia, orçamento diário de 200: até agora o esperado é 100.
-  const agora = Date.parse('2026-12-10T12:00:00-03:00');
+test('controle: pace na hora cheia pelo orçamento diário das campanhas de mensagens', () => {
+  // 12h37, teto de 240 (10 por hora): vale até as 12h, esperado 120.
+  const agora = Date.parse('2026-12-10T12:37:00-03:00');
   const orc = { valor: 3000, inicio: '2026-12-01', fim: '2026-12-15' };
-  const r = calcular(orc, 1050, { teto: 200, gastoHoje: 100 }, agora);
-  assert.deepEqual([r.esperadoHoje, r.pace, r.status], [100, 1, 'verde']);
-  assert.equal(calcular(orc, 1050, { teto: 200, gastoHoje: 120 }, agora).status, 'vermelho');
-  assert.equal(calcular(orc, 1050, { teto: 200, gastoHoje: 110 }, agora).status, 'laranja');
-  assert.equal(calcular(orc, 1050, { teto: 200, gastoHoje: 80 }, agora).status, 'azul');
+  const horas = g => Array.from({ length: 24 }, (_, h) => (h < 12 ? g : 999));   // depois das 12h não conta
+  const r = calcular(orc, 1050, { teto: 240, gastoHoje: 130, porHora: horas(10) }, agora);
+  assert.deepEqual([r.horaCheia, r.gastoHoraCheia, r.esperadoHoraCheia, r.pace, r.status], [12, 120, 120, 1, 'verde']);
+  assert.equal(calcular(orc, 1050, { teto: 240, gastoHoje: 0, porHora: horas(12) }, agora).status, 'vermelho');
+  assert.equal(calcular(orc, 1050, { teto: 240, gastoHoje: 0, porHora: horas(8) }, agora).status, 'azul');
   // O período só dá o saldo: gasto da conta, dias restantes e quanto dá por dia.
   assert.deepEqual([r.saldo, r.diasRestantes, r.tetoDia], [1950, 6, 325]);
 });
 
-test('controle: sem orçamento diário não há status, e o período não muda o pace', () => {
-  const agora = Date.parse('2026-12-10T12:00:00-03:00');
-  assert.equal(calcular({ valor: 100, inicio: '2026-12-01', fim: '2026-12-15' }, 0, { teto: 0, gastoHoje: 0 }, agora).status, null);
-  const fim = calcular({ valor: 100, inicio: '2026-12-01', fim: '2026-12-05' }, 98, { teto: 200, gastoHoje: 100 }, agora);
+test('controle: folga de 3 pontos para trocar de faixa', () => {
+  assert.equal(comFolga('vermelho', 1.13), 'vermelho');   // caiu um pouco: continua
+  assert.equal(comFolga('vermelho', 1.11), 'laranja');    // caiu mais de 3 pontos do limite
+  assert.equal(comFolga('verde', 1.07), 'verde');         // passou de 105% sem folga: continua
+  assert.equal(comFolga('verde', 1.09), 'laranja');
+  assert.equal(comFolga('verde', 1.20), 'vermelho');      // salto grande vai direto
+  assert.equal(comFolga('azul', 0.97), 'azul');
+  assert.equal(comFolga(null, 1.07), 'laranja');          // sem anterior: faixa normal
+});
+
+test('controle: sem orçamento diário ou antes da 1h não há status', () => {
+  const orc = { valor: 100, inicio: '2026-12-01', fim: '2026-12-15' };
+  const meioDia = Date.parse('2026-12-10T12:00:00-03:00');
+  assert.equal(calcular(orc, 0, { teto: 0, gastoHoje: 0, porHora: [] }, meioDia).status, null);
+  const cedo = calcular(orc, 0, { teto: 200, gastoHoje: 5, porHora: [5] }, Date.parse('2026-12-10T00:40:00-03:00'));
+  assert.deepEqual([cedo.status, cedo.aguardando], [null, true]);
+  const fim = calcular({ valor: 100, inicio: '2026-12-01', fim: '2026-12-05' }, 98, { teto: 240, gastoHoje: 0, porHora: Array(24).fill(10) }, meioDia);
   assert.deepEqual([fim.situacao, fim.tetoDia, fim.status], ['encerrado', null, 'verde']);
-  const futuro = calcular({ valor: 100, inicio: '2026-12-16', fim: '2026-12-31' }, 0, { teto: 200, gastoHoje: 100 }, agora);
-  assert.deepEqual([futuro.situacao, futuro.status], ['futuro', 'verde']);
 });
 
 test('controle: limites das cores', () => {
