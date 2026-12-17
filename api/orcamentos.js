@@ -20,10 +20,6 @@ const conjuntosGuardados = new Map();   // adAccountId → {em, data}
 
 const consultaSaldo = (id, inicio, ate) => `${id}/insights?level=account&${periodo(inicio, ate)}&fields=spend`;
 const consultaCampanhas = id => `${id}/campaigns?effective_status=${ATIVAS}&limit=500&fields=${campos('id,name,daily_budget,insights.date_preset(today){spend}')}`;
-// Gasto de hoje por hora, só das campanhas de mensagens, no fuso da conta.
-const HORA = 'hourly_stats_aggregated_by_advertiser_time_zone';
-const FILTRO_MENSAGENS = campos(JSON.stringify([{ field: 'campaign.name', operator: 'CONTAIN', value: '[MENSAGENS]' }]));
-const consultaHoras = (id, hoje) => `${id}/insights?level=account&${periodo(hoje, hoje)}&breakdowns=${HORA}&filtering=${FILTRO_MENSAGENS}&limit=50&fields=spend`;
 const consultaConjuntos = id => `${id}/adsets?effective_status=${ATIVAS}&limit=500&fields=${campos('campaign_id,daily_budget,start_time,end_time')}`;
 
 async function listar(req, res, token) {
@@ -41,7 +37,6 @@ async function listar(req, res, token) {
     const p = {};
     if (inicio <= hoje) { p.saldo = consultas.length; consultas.push(consultaSaldo(c.adAccountId, inicio, fim < hoje ? fim : hoje)); }
     p.campanhas = consultas.length; consultas.push(consultaCampanhas(c.adAccountId));
-    p.horas = consultas.length; consultas.push(consultaHoras(c.adAccountId, hoje));
     if (!conjuntoValido(c)) { p.conjuntos = consultas.length; consultas.push(consultaConjuntos(c.adAccountId)); }
     pos.set(c, p);
   }
@@ -55,17 +50,14 @@ async function listar(req, res, token) {
     const saldo = p.saldo != null ? itens[p.saldo] : { data: [] };
     const campanhas = itens[p.campanhas];
     const conjuntos = conjuntosGuardados.get(c.adAccountId) || itens[p.conjuntos];
-    const horas = itens[p.horas];
-    const erro = [saldo, campanhas, conjuntos, horas].find(x => x?.erro)?.erro;
+    const erro = [saldo, campanhas, conjuntos].find(x => x?.erro)?.erro;
     if (erro || !conjuntos?.data) return { unidade: c.unidade, orcamento, erro: erro || 'sem resposta da Meta' };
 
     const gasto = Number(saldo.data[0]?.spend) || 0;
     // Só as campanhas de mensagens entram no teto e no gasto de hoje.
     const mensagens = campanhas.data.filter(x => ehMensagens(x.name));
     const { orcamento: teto, consumido: gastoHoje } = resumirOrcamento(mensagens, conjuntos.data, agora);
-    const porHora = Array(24).fill(0);
-    for (const l of horas.data) porHora[parseInt(String(l[HORA]), 10) || 0] += Number(l.spend) || 0;
-    return { unidade: c.unidade, orcamento, ...calcular(orcamento, gasto, { teto, gastoHoje, porHora }, agora), erro: null };
+    return { unidade: c.unidade, orcamento, ...calcular(orcamento, gasto, { teto, gastoHoje }, agora), erro: null };
   });
 
   res.setHeader('Cache-Control', 's-maxage=25, stale-while-revalidate=5');

@@ -379,7 +379,7 @@ function tabelaOrdenavel(idCab, idCorpo, colunas, inicial, vazio, celulas){
 // ---- painel ----
 const STATUS = {vermelho:'Muito acima do ritmo', laranja:'Acima do ritmo', verde:'No ritmo', azul:'Abaixo do ritmo'};
 // O status é o pace do dia das campanhas de mensagens; o período não entra.
-const rotuloStatus = o => o.status ? STATUS[o.status] : o.aguardando ? 'Aguardando a primeira hora do dia' : 'Sem orçamento diário de mensagens';
+const rotuloStatus = o => o.status ? STATUS[o.status] : 'Sem orçamento diário de mensagens';
 const corStatus = o => `st-${o.status || 'neutro'}`;
 const esqueleto = (largura, altura) => `<span class="esq-c" style="width:${largura};height:${altura}px"></span>`;
 const barra = o => `<div class="barra"><i style="width:${Math.min(o.usado*100, 100).toFixed(1)}%"></i><b style="left:${(o.decorrido*100).toFixed(1)}%" title="Parte do período que já passou"></b></div>`;
@@ -445,7 +445,7 @@ function detalhes(u){
       l('Orçamento', brlExato(o.orcamento.valor)) + l(`Gasto no período (${pct(o.usado, 0)})`, brlExato(o.gasto))
       + (o.situacao === 'encerrado' ? '' : l(`Pode gastar/dia (${plural(o.diasRestantes, 'dia', 'dias')})`, brlExato(o.tetoDia)))
       + l('Orçamento diário mensagens', brlExato(o.teto)) + l('Gasto hoje mensagens', brlExato(o.gastoHoje))
-      + (o.horaCheia >= 1 ? l(`Pace até ${o.horaCheia}h`, `${pct(o.pace, 0)} · ${brlExato(o.gastoHoraCheia)} de ${brlExato(o.esperadoHoraCheia)}`) : ''));
+      + l('Pace do dia', pct(o.pace, 0)));
   return `${orcamento}${resultados}${gastos}${o ? `<button data-editar="${esc(u.unidade)}">${icone('editar')}${o.orcamento ? 'Editar' : 'Definir'} orçamento</button>` : ''}`;
 }
 
@@ -613,7 +613,7 @@ function usoDoPeriodo(o){
 }
 const tabUnidades = tabelaOrdenavel('uniCab', 'uniLinhas', [
   {k:'unidade', t:'Unidade', txt:true},
-  {k:'usado', t:'Orçamento do período', txt:true, dica:'Barra: quanto do orçamento já foi gasto. Marca branca: quanto do período já passou. Cor: pace do dia das campanhas de mensagens na última hora cheia (gasto ÷ orçamento diário proporcional às horas).'},
+  {k:'usado', t:'Orçamento do período', txt:true, dica:'Barra: quanto do orçamento já foi gasto. Marca branca: quanto do período já passou. Cor: pace do dia das campanhas de mensagens (gasto de hoje ÷ orçamento diário proporcional às horas).'},
   {k:'consumido', t:'Gasto / orçamento do dia', dica:'Campanhas ativas da unidade com conjuntos no período de veiculação'},
   {k:'pct', t:'% do dia', dica:'Parte do orçamento diário já gasta'},
   {k:'alcanceHoje', t:'Alcance hoje', dica:'Todas as campanhas da unidade'},
@@ -868,7 +868,7 @@ const demoRespostas = {
       if (!orcamento) return {unidade, orcamento:null};
       const total = contarDias(orcamento.inicio, orcamento.fim), diasRestantes = Math.max(1, contarDias(hojeBR(), orcamento.fim));
       const decorrido = Math.max(0, 1 - diasRestantes/total), usado = decorrido*ritmo, saldo = orcamento.valor*(1 - usado);
-      return {unidade, orcamento, situacao:'corrente', gasto:orcamento.valor*usado, saldo, usado, decorrido, diasRestantes, tetoDia:saldo/diasRestantes, teto:200, gastoHoje:200*ritmo*(((Date.now() - 3*36e5) % 864e5) / 864e5), horaCheia:Math.floor(((Date.now() - 3*36e5) % 864e5) / 36e5), pace:ritmo,
+      return {unidade, orcamento, situacao:'corrente', gasto:orcamento.valor*usado, saldo, usado, decorrido, diasRestantes, tetoDia:saldo/diasRestantes, teto:200, gastoHoje:200*ritmo*(((Date.now() - 3*36e5) % 864e5) / 864e5), pace:ritmo,
         status:ritmo > 1.15 ? 'vermelho' : ritmo > 1.05 ? 'laranja' : ritmo >= .95 ? 'verde' : 'azul'};
     })};
   },
