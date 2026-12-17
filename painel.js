@@ -377,10 +377,10 @@ function tabelaOrdenavel(idCab, idCorpo, colunas, inicial, vazio, celulas){
 }
 
 // ---- painel ----
-const STATUS = {vermelho:'Vai estourar', laranja:'Acima do ritmo', verde:'No ritmo', azul:'Vai sobrar'};
-const STATUS_FIM = {vermelho:'Estourou', laranja:'Passou do previsto', verde:'Dentro do previsto', azul:'Sobrou'};
-const rotuloStatus = o => o.situacao === 'futuro' ? 'Ainda não começou' : o.situacao === 'encerrado' ? STATUS_FIM[o.status] : STATUS[o.status];
-const corStatus = o => `st-${o.situacao === 'futuro' ? 'neutro' : o.status}`;
+const STATUS = {vermelho:'Muito acima do ritmo', laranja:'Acima do ritmo', verde:'No ritmo', azul:'Abaixo do ritmo'};
+// O status é o pace do dia das campanhas de mensagens; o período não entra.
+const rotuloStatus = o => o.status ? STATUS[o.status] : 'Sem orçamento diário de mensagens';
+const corStatus = o => `st-${o.status || 'neutro'}`;
 const esqueleto = (largura, altura) => `<span class="esq-c" style="width:${largura};height:${altura}px"></span>`;
 const barra = o => `<div class="barra"><i style="width:${Math.min(o.usado*100, 100).toFixed(1)}%"></i><b style="left:${(o.decorrido*100).toFixed(1)}%" title="Parte do período que já passou"></b></div>`;
 
@@ -413,8 +413,8 @@ const GRUPOS = [['todas','Todas'], ['vermelho',STATUS.vermelho], ['laranja',STAT
 
 const orcamentoDe = unidade => orcamentos?.unidades.find(x => x.unidade === unidade);
 const calculado = o => Boolean(o?.orcamento && !o.erro);
-const grupoDe = o => o && !o.orcamento ? 'sem' : calculado(o) && o.situacao !== 'futuro' ? o.status : 'outras';
-const projecaoPct = o => calculado(o) && o.situacao !== 'futuro' ? o.projecao / o.orcamento.valor : null;
+const grupoDe = o => o && !o.orcamento ? 'sem' : calculado(o) && o.status ? o.status : 'outras';
+const projecaoPct = o => calculado(o) ? o.pace : null;
 
 // Junta leads e orçamento numa linha por unidade, já em ordem de criticidade.
 function linhasUnidades(d){
@@ -423,7 +423,7 @@ function linhasUnidades(d){
   return d.unidades.map(u => {
     const o = orcamentoDe(u.unidade), c = calculado(o) ? o : null;
     return {...u, o, ativas:ativas.get(u.unidade), cpl:razao(u.gastoMensagens, u.leadsMensagens), projPct:projecaoPct(o),
-      saldo:c?.saldo, tetoDia:c?.tetoDia, usado:c?.usado, gastoPeriodo:c?.gasto, valor:o?.orcamento?.valor, projecao:c?.projecao};
+      saldo:c?.saldo, tetoDia:c?.tetoDia, usado:c?.usado, gastoPeriodo:c?.gasto, valor:o?.orcamento?.valor, pace:c?.pace};
   }).sort((a, b) => (b.projPct ?? -1) - (a.projPct ?? -1) || (b.leads ?? -1) - (a.leads ?? -1));
 }
 
@@ -442,9 +442,10 @@ function detalhes(u){
     : !o.orcamento ? '<p class="fraco">Esta unidade ainda não tem orçamento.</p>'
     : o.erro ? `<p class="erro">Orçamento: ${esc(o.erro)}</p>`
     : bloco(`${rotuloStatus(o)} · ${faixa(o.orcamento.inicio, o.orcamento.fim)}`,
-      l('Orçamento', brlExato(o.orcamento.valor)) + l(`Gasto (${pct(o.usado, 0)})`, brlExato(o.gasto))
-      + (o.situacao === 'encerrado' ? '' : l(`Pode gastar/dia (${plural(o.diasRestantes, 'dia', 'dias')})`, brlExato(o.tetoDia)) + l('Média dos últimos 3 dias', brlExato(o.media))
-        + l(`Previsão final (${pct(o.projecao/o.orcamento.valor, 0)})`, brlExato(o.projecao))));
+      l('Orçamento', brlExato(o.orcamento.valor)) + l(`Gasto no período (${pct(o.usado, 0)})`, brlExato(o.gasto))
+      + (o.situacao === 'encerrado' ? '' : l(`Pode gastar/dia (${plural(o.diasRestantes, 'dia', 'dias')})`, brlExato(o.tetoDia)))
+      + l('Orçamento diário mensagens', brlExato(o.teto)) + l('Gasto hoje mensagens', brlExato(o.gastoHoje))
+      + l('Pace do dia', pct(o.pace, 0)));
   return `${orcamento}${resultados}${gastos}${o ? `<button data-editar="${esc(u.unidade)}">${icone('editar')}${o.orcamento ? 'Editar' : 'Definir'} orçamento</button>` : ''}`;
 }
 
@@ -612,7 +613,7 @@ function usoDoPeriodo(o){
 }
 const tabUnidades = tabelaOrdenavel('uniCab', 'uniLinhas', [
   {k:'unidade', t:'Unidade', txt:true},
-  {k:'usado', t:'Orçamento do período', txt:true, dica:'Barra: quanto do orçamento já foi gasto. Marca branca: quanto do período já passou. Cor: previsão para o fim do período.'},
+  {k:'usado', t:'Orçamento do período', txt:true, dica:'Barra: quanto do orçamento já foi gasto. Marca branca: quanto do período já passou. Cor: pace do dia das campanhas de mensagens (gasto de hoje ÷ orçamento diário proporcional às horas).'},
   {k:'consumido', t:'Gasto / orçamento do dia', dica:'Campanhas ativas da unidade com conjuntos no período de veiculação'},
   {k:'pct', t:'% do dia', dica:'Parte do orçamento diário já gasta'},
   {k:'alcanceHoje', t:'Alcance hoje', dica:'Todas as campanhas da unidade'},
@@ -867,7 +868,7 @@ const demoRespostas = {
       if (!orcamento) return {unidade, orcamento:null};
       const total = contarDias(orcamento.inicio, orcamento.fim), diasRestantes = Math.max(1, contarDias(hojeBR(), orcamento.fim));
       const decorrido = Math.max(0, 1 - diasRestantes/total), usado = decorrido*ritmo, saldo = orcamento.valor*(1 - usado);
-      return {unidade, orcamento, situacao:'corrente', gasto:orcamento.valor*usado, saldo, usado, decorrido, diasRestantes, tetoDia:saldo/diasRestantes, projecao:orcamento.valor*ritmo,
+      return {unidade, orcamento, situacao:'corrente', gasto:orcamento.valor*usado, saldo, usado, decorrido, diasRestantes, tetoDia:saldo/diasRestantes, teto:200, gastoHoje:200*ritmo*(((Date.now() - 3*36e5) % 864e5) / 864e5), pace:ritmo,
         status:ritmo > 1.15 ? 'vermelho' : ritmo > 1.05 ? 'laranja' : ritmo >= .95 ? 'verde' : 'azul'};
     })};
   },

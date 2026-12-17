@@ -8,7 +8,7 @@ const { calcular, classificar } = require('../lib/controle');
 const { ehData, hojeBrasil, diasAntes, somarDias } = require('../lib/datas');
 const { criarCookie, sessaoValida } = require('../lib/sessao');
 
-const PATOS = 'act_420039537079218';
+const PATOS = 'act_3329256797366677';
 const hoje = hojeBrasil();
 const linha = (campanha, gasto, leads, id = campanha) => ({ id, campanha, conjunto: 'Conj', anuncio: 'Anúncio ' + id, gasto, leads });
 const dados = { [PATOS]: {
@@ -33,33 +33,26 @@ test('datas: recusa as que não existem', () => {
   assert.equal(ehData('2026-12-10'), true);
 });
 
-test('controle: saldo, teto por dia, projeção e período decorrido', () => {
-  // 10/12 ao meio-dia, orçamento de 01 a 15: restam 6 dias contando hoje.
+test('controle: pace do dia pelo orçamento diário das campanhas de mensagens', () => {
+  // Meio-dia, orçamento diário de 200: até agora o esperado é 100.
   const agora = Date.parse('2026-12-10T12:00:00-03:00');
-  const porDia = { '2026-11-30': 999, '2026-12-01': 400, '2026-12-07': 100, '2026-12-08': 200, '2026-12-09': 300, '2026-12-10': 50 };
-  const r = calcular({ valor: 3000, inicio: '2026-12-01', fim: '2026-12-15' }, porDia, agora);
-  assert.equal(r.gasto, 1050);              // o dia 30/11 fica fora
-  assert.equal(r.saldo, 1950);
-  assert.equal(r.diasRestantes, 6);
-  assert.equal(r.tetoDia, 325);
-  assert.equal(r.media, 200);
-  assert.equal(r.projecao, 1000 + 200 * 6); // até ontem + média nos 6 dias
-  assert.equal(r.decorrido, 9.5 / 15);
-  assert.equal(r.status, 'azul');
+  const orc = { valor: 3000, inicio: '2026-12-01', fim: '2026-12-15' };
+  const r = calcular(orc, 1050, { teto: 200, gastoHoje: 100 }, agora);
+  assert.deepEqual([r.esperadoHoje, r.pace, r.status], [100, 1, 'verde']);
+  assert.equal(calcular(orc, 1050, { teto: 200, gastoHoje: 120 }, agora).status, 'vermelho');
+  assert.equal(calcular(orc, 1050, { teto: 200, gastoHoje: 110 }, agora).status, 'laranja');
+  assert.equal(calcular(orc, 1050, { teto: 200, gastoHoje: 80 }, agora).status, 'azul');
+  // O período só dá o saldo: gasto da conta, dias restantes e quanto dá por dia.
+  assert.deepEqual([r.saldo, r.diasRestantes, r.tetoDia], [1950, 6, 325]);
 });
 
-test('controle: hoje acima da média entra inteiro na projeção e saldo negativo zera o teto', () => {
-  const agora = Date.parse('2026-12-15T20:00:00-03:00');
-  const r = calcular({ valor: 100, inicio: '2026-12-15', fim: '2026-12-15' }, { '2026-12-15': 180 }, agora);
-  assert.deepEqual([r.projecao, r.saldo, r.tetoDia, r.status], [180, -80, 0, 'vermelho']);
-});
-
-test('controle: período encerrado e período futuro', () => {
+test('controle: sem orçamento diário não há status, e o período não muda o pace', () => {
   const agora = Date.parse('2026-12-10T12:00:00-03:00');
-  const fim = calcular({ valor: 100, inicio: '2026-12-01', fim: '2026-12-05' }, { '2026-12-02': 98, '2026-12-09': 500 }, agora);
-  assert.deepEqual([fim.situacao, fim.gasto, fim.projecao, fim.tetoDia, fim.decorrido, fim.status], ['encerrado', 98, 98, null, 1, 'verde']);
-  const futuro = calcular({ valor: 100, inicio: '2026-12-16', fim: '2026-12-31' }, { '2026-12-09': 30 }, agora);
-  assert.deepEqual([futuro.situacao, futuro.gasto, futuro.decorrido], ['futuro', 0, 0]);
+  assert.equal(calcular({ valor: 100, inicio: '2026-12-01', fim: '2026-12-15' }, 0, { teto: 0, gastoHoje: 0 }, agora).status, null);
+  const fim = calcular({ valor: 100, inicio: '2026-12-01', fim: '2026-12-05' }, 98, { teto: 200, gastoHoje: 100 }, agora);
+  assert.deepEqual([fim.situacao, fim.tetoDia, fim.status], ['encerrado', null, 'verde']);
+  const futuro = calcular({ valor: 100, inicio: '2026-12-16', fim: '2026-12-31' }, 0, { teto: 200, gastoHoje: 100 }, agora);
+  assert.deepEqual([futuro.situacao, futuro.status], ['futuro', 'verde']);
 });
 
 test('controle: limites das cores', () => {
@@ -147,7 +140,7 @@ test('orçamentos: iniciais, salvar, remover e validar', async () => {
   const r = await enviar('/api/orcamentos', { orcamentos: [{ unidade: 'PATOS', valor: 1000, inicio, fim }, { unidade: 'F. SANTANA', valor: null }] });
   assert.equal(r.status, 200);
   const patos = await de('PATOS');
-  assert.deepEqual([patos.gasto, patos.saldo, patos.diasRestantes, patos.tetoDia], [200, 800, 4, 200]);
+  assert.deepEqual([patos.gasto, patos.saldo, patos.diasRestantes, patos.tetoDia, patos.teto, patos.gastoHoje], [200, 800, 4, 200, 120, 50]);   // saldo pela conta toda; teto e gasto de hoje só [MENSAGENS]
   assert.equal((await de('F. SANTANA')).orcamento, null);
   assert.equal((await de('NATAL')).orcamento.valor, 3680.8);   // quem não mudou continua igual
 

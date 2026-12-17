@@ -1,34 +1,63 @@
 // Rota serverless (Vercel): /api/orcamentos
 // GET devolve, por unidade, o orçamento e os indicadores de controle. POST salva orçamentos.
-// O gasto é o total da conta, com todas as campanhas.
+// Status: pace do dia das campanhas de mensagens contra o orçamento diário configurado na Meta.
+// O período serve para o saldo, com o gasto total da conta.
 
 const CONTAS = require('../lib/contas');
 const orcamentos = require('../lib/orcamentos');
-const { calcular, primeiroDia } = require('../lib/controle');
-const { campos, periodo, consultarMeta, lerItem } = require('../lib/meta');
+const { calcular } = require('../lib/controle');
+const { campos, periodo, ATIVAS, consultarMeta, lerItem, ehMensagens } = require('../lib/meta');
+const { resumirOrcamento } = require('../lib/diario');
 const { hojeBrasil, ehData, contarDias } = require('../lib/datas');
 const { protegida } = require('../lib/sessao');
 
 const MAX_VALOR = 1e6;
 const MAX_DIAS = 366;
 
+// Os conjuntos mudam pouco e é a consulta mais pesada: vale por 10 min, como na aba Controle.
+const VALIDADE_CONJUNTOS = 10 * 60 * 1000;
+const conjuntosGuardados = new Map();   // adAccountId → {em, data}
+
+const consultaSaldo = (id, inicio, ate) => `${id}/insights?level=account&${periodo(inicio, ate)}&fields=spend`;
+const consultaCampanhas = id => `${id}/campaigns?effective_status=${ATIVAS}&limit=500&fields=${campos('id,name,daily_budget,insights.date_preset(today){spend}')}`;
+const consultaConjuntos = id => `${id}/adsets?effective_status=${ATIVAS}&limit=500&fields=${campos('campaign_id,daily_budget,start_time,end_time')}`;
+
 async function listar(req, res, token) {
   const { valores, aviso } = await orcamentos.ler({ fresco: Boolean(req.query?.t) });
   const contas = CONTAS.filter(c => c.enabled);
+  const agora = Date.now(), hoje = hojeBrasil(agora);
   const comOrcamento = contas.filter(c => valores[c.unidade]);
-  const agora = Date.now();
+  const conjuntoValido = c => Date.now() - (conjuntosGuardados.get(c.adAccountId)?.em || 0) < VALIDADE_CONJUNTOS;
 
-  // Uma linha por dia: serve para o gasto do período, a média dos últimos dias e o gasto de hoje.
-  const itens = comOrcamento.length ? await consultarMeta(comOrcamento.map(c =>
-    `${c.adAccountId}/insights?level=account&${periodo(primeiroDia(valores[c.unidade], agora), hojeBrasil(agora))}&time_increment=1&limit=500&fields=${campos('spend')}`), token) : [];
+  // Por conta: gasto no período (saldo), campanhas ativas com orçamento diário e gasto de hoje,
+  // e os conjuntos quando o guardado venceu.
+  const consultas = [], pos = new Map();
+  for (const c of comOrcamento) {
+    const { inicio, fim } = valores[c.unidade];
+    const p = {};
+    if (inicio <= hoje) { p.saldo = consultas.length; consultas.push(consultaSaldo(c.adAccountId, inicio, fim < hoje ? fim : hoje)); }
+    p.campanhas = consultas.length; consultas.push(consultaCampanhas(c.adAccountId));
+    if (!conjuntoValido(c)) { p.conjuntos = consultas.length; consultas.push(consultaConjuntos(c.adAccountId)); }
+    pos.set(c, p);
+  }
+  const itens = consultas.length ? (await consultarMeta(consultas, token)).map(lerItem) : [];
 
   const unidades = contas.map(c => {
     const orcamento = valores[c.unidade] || null;
     if (!orcamento) return { unidade: c.unidade, orcamento: null, erro: null };
-    const { erro, data } = lerItem(itens[comOrcamento.indexOf(c)]);
-    if (erro) return { unidade: c.unidade, orcamento, erro };
-    const porDia = Object.fromEntries(data.map(l => [l.date_start, Number(l.spend) || 0]));
-    return { unidade: c.unidade, orcamento, ...calcular(orcamento, porDia, agora), erro: null };
+    const p = pos.get(c);
+    if (p.conjuntos != null && itens[p.conjuntos].data) conjuntosGuardados.set(c.adAccountId, { em: agora, data: itens[p.conjuntos].data });
+    const saldo = p.saldo != null ? itens[p.saldo] : { data: [] };
+    const campanhas = itens[p.campanhas];
+    const conjuntos = conjuntosGuardados.get(c.adAccountId) || itens[p.conjuntos];
+    const erro = [saldo, campanhas, conjuntos].find(x => x?.erro)?.erro;
+    if (erro || !conjuntos?.data) return { unidade: c.unidade, orcamento, erro: erro || 'sem resposta da Meta' };
+
+    const gasto = Number(saldo.data[0]?.spend) || 0;
+    // Só as campanhas de mensagens entram no teto e no gasto de hoje.
+    const mensagens = campanhas.data.filter(x => ehMensagens(x.name));
+    const { orcamento: teto, consumido: gastoHoje } = resumirOrcamento(mensagens, conjuntos.data, agora);
+    return { unidade: c.unidade, orcamento, ...calcular(orcamento, gasto, { teto, gastoHoje }, agora), erro: null };
   });
 
   res.setHeader('Cache-Control', 's-maxage=25, stale-while-revalidate=5');
